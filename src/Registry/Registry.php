@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Arp\Container\Registry;
+
+use Traversable;
+
+final class Registry implements RegistryInterface
+{
+    private array $registry = [];
+
+    public function keys(): array
+    {
+        return array_keys($this->registry);
+    }
+
+    public function all(): array
+    {
+        return $this->registry;
+    }
+
+    public function has(string $key): bool
+    {
+        return isset($this->registry[$key]);
+    }
+
+    public function get(string $key): mixed
+    {
+        return $this->registry[$key] ?? null;
+    }
+
+    public function set(string $key, mixed $value): void
+    {
+        $this->registry[$key] = $value;
+    }
+
+    public function remove(string $key): void
+    {
+        unset($this->registry[$key]);
+    }
+
+    public function clear(): void
+    {
+        $this->registry = [];
+    }
+
+    public function isEmpty(): bool
+    {
+        return empty($this->registry);
+    }
+
+    public function getIterator(): Traversable
+    {
+        return new \ArrayIterator($this->registry);
+    }
+
+    public function count(): int
+    {
+        return count($this->registry);
+    }
+}

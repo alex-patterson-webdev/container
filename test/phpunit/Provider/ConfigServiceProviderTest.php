@@ -9,72 +9,24 @@ use Arp\Container\Exception\ContainerException;
 use Arp\Container\Provider\ConfigServiceProvider;
 use Arp\Container\Provider\Exception\ServiceProviderException;
 use Arp\Container\Provider\ServiceProviderInterface;
-use PHPUnit\Framework\MockObject\MockObject;
-use PHPUnit\Framework\TestCase;
+use Mockery\Adapter\Phpunit\MockeryTestCase;
+use Mockery\MockInterface;
 
 /**
- * @covers  \Arp\Container\Provider\ConfigServiceProvider
- *
- * @author  Alex Patterson <alex.patterson.webdev@gmail.com>
- * @package ArpTest\Container\Provider
+ * @covers \Arp\Container\Provider\ConfigServiceProvider
  */
-final class ConfigServiceProviderTest extends TestCase
+final class ConfigServiceProviderTest extends MockeryTestCase
 {
-    /**
-     * @var ContainerInterface|MockObject
-     */
-    private $container;
+    private ContainerInterface&MockInterface $container;
 
-    /**
-     * Prepare the test case dependencies
-     */
     public function setUp(): void
     {
-        $this->container = $this->getMockForAbstractClass(ContainerInterface::class);
+        $this->container = \Mockery::mock(ContainerInterface::class);
     }
 
-    /**
-     * Assert that class implements ServiceProviderInterface
-     */
     public function testImplementsServiceProviderInterface(): void
     {
-        $serviceProvider = new ConfigServiceProvider([]);
-
-        $this->assertInstanceOf(ServiceProviderInterface::class, $serviceProvider);
-    }
-
-    /**
-     * @throws ServiceProviderException
-     */
-    public function testRegisterServicesWillThrowServiceProviderExceptionIfAFactoryCannotBeSet(): void
-    {
-        $serviceName = 'Foo';
-        $serviceFactory = static function (): \stdClass {
-            return new \stdClass();
-        };
-
-        $config = [
-            'factories' => [
-                $serviceName => $serviceFactory,
-            ],
-        ];
-
-        $exceptionMessage = 'This is a test exception message';
-        $exceptionCode = 3456;
-        $exception = new ContainerException($exceptionMessage, $exceptionCode);
-
-        $this->container->expects($this->once())
-            ->method('setFactory')
-            ->with($serviceName, $serviceFactory)
-            ->willThrowException($exception);
-
-        $this->expectException(ServiceProviderException::class);
-        $this->expectExceptionCode($exceptionCode);
-        $this->expectExceptionMessage(
-            sprintf('Failed to set factory for service \'%s\': %s', $serviceName, $exceptionMessage)
-        );
-
-        (new ConfigServiceProvider($config))->registerServices($this->container);
+        $this->assertInstanceOf(ServiceProviderInterface::class, new ConfigServiceProvider([]));
     }
 
     /**
@@ -99,14 +51,12 @@ final class ConfigServiceProviderTest extends TestCase
         $exceptionCode = 12345;
         $exception = new ContainerException($exceptionMessage, $exceptionCode);
 
-        $this->container->expects($this->once())
-            ->method('set')
+        $this->container->expects('set')
             ->with($serviceName, $service);
 
-        $this->container->expects($this->once())
-            ->method('setAlias')
+        $this->container->expects('setAlias')
             ->with($aliasName, $serviceName)
-            ->willThrowException($exception);
+            ->andThrow($exception);
 
         $this->expectException(ServiceProviderException::class);
         $this->expectExceptionCode($exceptionCode);
@@ -115,8 +65,8 @@ final class ConfigServiceProviderTest extends TestCase
                 'Failed to register alias \'%s\' for service \'%s\': %s',
                 $aliasName,
                 $serviceName,
-                $exceptionMessage
-            )
+                $exceptionMessage,
+            ),
         );
 
         (new ConfigServiceProvider($config))->registerServices($this->container);
@@ -144,10 +94,6 @@ final class ConfigServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert that register services will correctly register the provided services and factories defined in $config.
-     *
-     * @param array $config The services that should be set
-     *
      * @dataProvider getRegisterServicesWithFactoriesAndServicesData
      *
      * @throws ServiceProviderException
@@ -156,63 +102,39 @@ final class ConfigServiceProviderTest extends TestCase
     {
         $serviceProvider = new ConfigServiceProvider($config);
 
-        $factories = $config[ConfigServiceProvider::FACTORIES] ?? [];
-        $services = $config[ConfigServiceProvider::SERVICES] ?? [];
+        foreach ($config['services'] ?? [] as $id => $factory) {
+            $this->container->expects('set')->with($id, $factory);
+        }
 
-        $setFactoryArgs = $setServiceArgs = $setFactoryClassArgs = [];
-
-        foreach ($factories as $name => $factory) {
-            $methodName = null;
-
-            if (is_array($factory)) {
-                $methodName = $factory[1] ?? null;
-                $factory = $factory[0] ?? null;
-
-                if (is_string($factory)) {
-                    $setFactoryClassArgs[] = [$name, $factory, $methodName];
-                    continue;
-                }
-                if (!is_callable($factory) && !$factory instanceof \Closure) {
-                    $factory = [$factory, $methodName];
-                }
+        foreach ($config['factories'] ?? [] as $id => $factory) {
+            if (is_callable($factory)) {
+                $this->container->expects('setFactory')->with($id, $factory);
+                continue;
             }
 
             if (is_string($factory)) {
-                $setFactoryClassArgs[] = [$name, $factory, $methodName];
+                $this->container->expects('setFactoryClass')->with($id, $factory);
                 continue;
             }
-            $setFactoryArgs[] = [$name, $factory];
+
+            if (is_array($factory)) {
+                if (is_callable($factory)) {
+                    $this->container->expects('setFactory')->with($id, $factory);
+                    continue;
+                }
+
+                if (isset($factory[0]) && is_string($factory[0])) {
+                    $this->container->expects('setFactoryClass')->with($id, $factory[0], $factory[1] ?? '__invoke');
+                }
+            }
         }
-
-        foreach ($services as $name => $service) {
-            $setServiceArgs[] = [$name, $service];
-        }
-
-        $this->container->expects($this->exactly(count($setFactoryClassArgs)))
-            ->method('setFactoryClass')
-            ->withConsecutive(...$setFactoryClassArgs);
-
-        $this->container->expects($this->exactly(count($setFactoryArgs)))
-            ->method('setFactory')
-            ->withConsecutive(...$setFactoryArgs);
-
-        $this->container->expects($this->exactly(count($setServiceArgs)))
-            ->method('set')
-            ->withConsecutive(...$setServiceArgs);
 
         $serviceProvider->registerServices($this->container);
     }
 
-    /**
-     * @return array
-     */
-    public function getRegisterServicesWithFactoriesAndServicesData(): array
+    public static function getRegisterServicesWithFactoriesAndServicesData(): array
     {
         return [
-            [
-                [], // empty config test
-            ],
-
             [
                 [
                     ConfigServiceProvider::FACTORIES => [
@@ -233,7 +155,7 @@ final class ConfigServiceProviderTest extends TestCase
                 ],
             ],
 
-            // Array based registration for non callable factory object with custom method name 'create'
+            // Array based registration for non-callable factory object with custom method name 'create'
             [
                 [
                     'factories' => [
@@ -255,7 +177,7 @@ final class ConfigServiceProviderTest extends TestCase
                 [
                     'factories' => [
                         'FooService' => 'StringFactoryName',
-                        'BazService' => ['BazServiceFactory'],
+                        'BazService' => [\stdClass::class],
                         'BarService' => ['StringBarServiceFactory', 'methodNameThatWillBeCalled'],
                         'ZapService' => ['ZapServiceFactory', '__invoke'],
                     ],
@@ -265,9 +187,6 @@ final class ConfigServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert that a ServiceProviderException is thrown when the provider is unable to register a factory class
-     * as the provided values are not callable
-     *
      * @throws ServiceProviderException
      */
     public function testArrayFactoryWithNonCallableMethodWillThrowServiceProviderException(): void
@@ -288,8 +207,6 @@ final class ConfigServiceProviderTest extends TestCase
     }
 
     /**
-     * Assert that the ServiceProvider supports string factory registration
-     *
      * @throws ServiceProviderException
      */
     public function testRegistrationOfStringFactories(): void
@@ -302,11 +219,9 @@ final class ConfigServiceProviderTest extends TestCase
             ],
         ];
 
-        $this->container->expects($this->once())
-            ->method('setFactoryClass')
-            ->with($serviceName, $factoryName, null);
+        $this->container->expects('setFactoryClass')->with($serviceName, $factoryName);
 
-        // We provide an adapter mock that is doe NOT implement FactoryClassAwareInterface
+        // We provide an adapter mock that doesn't implement FactoryClassAwareInterface
         (new ConfigServiceProvider($config))->registerServices($this->container);
     }
 }

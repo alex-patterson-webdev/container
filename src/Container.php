@@ -12,127 +12,72 @@ use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
 use Arp\Container\Provider\Exception\ServiceProviderException;
 use Arp\Container\Provider\ServiceProviderInterface;
+use Arp\Container\Registry\ContainerRegistry;
+use Arp\Container\Registry\ContainerRegistryInterface;
 use Psr\Container\ContainerExceptionInterface;
 
-/**
- * @author  Alex Patterson <alex.patterson.webdev@gmail.com>
- * @package Arp\Container
- */
 final class Container implements ContainerInterface
 {
-    /**
-     * @var string[]
-     */
-    private array $aliases = [];
+    private ContainerRegistryInterface $registry;
 
     /**
-     * @var mixed[]
-     */
-    private array $services = [];
-
-    /**
-     * @var callable[]
-     */
-    private array $factories = [];
-
-    /**
-     * @var string[]
-     */
-    private array $factoryClasses = [];
-
-    /**
-     * @var array
-     */
-    private array $requested = [];
-
-    /**
-     * @param ServiceProviderInterface|null $serviceProvider
-     *
      * @throws ContainerException
      */
-    public function __construct(ServiceProviderInterface $serviceProvider = null)
-    {
+    public function __construct(
+        ServiceProviderInterface $serviceProvider = null,
+        ContainerRegistryInterface $containerRegistry = null,
+    ) {
+        $this->registry = $containerRegistry ?? new ContainerRegistry();
+
         if (null !== $serviceProvider) {
             $this->configure($serviceProvider);
         }
     }
 
-    /**
-     * @param string $name
-     *
-     * @return bool
-     *
-     * @noinspection PhpMissingParamTypeInspection
-     * @noinspection ReturnTypeCanBeDeclaredInspection
-     */
-    public function has($name)
+    public function has(string $id): bool
     {
-        return $this->doHas($name);
+        $registry = $this->registry;
+
+        return $registry->services()->has($id)
+            || $registry->factories()->has($id)
+            || $registry->aliases()->has($id)
+            || $registry->factoryClasses()->has($id);
     }
 
     /**
-     * @param string $name
-     *
-     * @return bool
-     */
-    private function doHas(string $name): bool
-    {
-        return isset($this->services[$name])
-            || isset($this->factories[$name])
-            || isset($this->aliases[$name])
-            || isset($this->factoryClasses[$name]);
-    }
-
-    /**
-     * @param string $name Identifier of the entry to look for
-     *
-     * @return mixed
-     *
      * @throws CircularDependencyException
-     * @throws ContainerException
      * @throws NotFoundException
-     *
-     * @noinspection PhpMissingParamTypeInspection
+     * @throws ContainerExceptionInterface
      */
-    public function get($name)
+    public function get(string $id)
     {
-        return $this->doGet($name);
-    }
+        $registry = $this->registry;
 
-    /**
-     * @param string     $name
-     * @param array|null $arguments
-     *
-     * @return mixed
-     *
-     * @throws ContainerException
-     * @throws NotFoundException
-     * @throws CircularDependencyException
-     */
-    private function doGet(string $name, array $arguments = null)
-    {
-        if (isset($this->aliases[$name])) {
-            return $this->doGet($this->aliases[$name]);
+        if ($registry->aliases()->has($id)) {
+            return $this->get($registry->aliases()->get($id));
         }
 
-        if (isset($this->services[$name])) {
-            $service = $this->services[$name];
-        } elseif (isset($this->requested[$name])) {
+        if ($registry->services()->has($id)) {
+            return $registry->services()->get($id);
+        }
+
+        if ($registry->requested()->has($id)) {
             throw new CircularDependencyException(
                 sprintf(
                     'A circular dependency has been detected for service \'%s\'. The dependency graph includes %s',
-                    $name,
-                    implode(',', array_keys($this->requested))
+                    $id,
+                    implode(',', $registry->requested()->keys())
                 )
             );
-        } else {
-            $factory = $this->resolveFactory($name);
-            if (null !== $factory) {
-                $this->requested[$name] = true;
-                $service = $this->invokeFactory($factory, $name, $arguments);
-                $this->set($name, $service);
-                unset($this->requested[$name]);
-            }
+        }
+
+        $factory = $this->resolveFactory($id);
+
+        if (null !== $factory) {
+            $registry->requested()->set($id, true);
+            $service = $this->invokeFactory($factory, $id);
+            $this->set($id, $service);
+            $registry->requested()->remove($id);
         }
 
         if (isset($service)) {
@@ -140,67 +85,46 @@ final class Container implements ContainerInterface
         }
 
         throw new NotFoundException(
-            sprintf('Service \'%s\' could not be found registered with the container', $name)
+            sprintf('Service \'%s\' could not be found registered with the container', $id),
         );
     }
 
     /**
-     * Create a new service with the provided options. Services required via build will always have a new instance
-     * of the service returned. Only services registered with factories can be built.
-     *
-     * @param string $name
-     * @param array  $arguments
-     *
-     * @return mixed
-     *
-     * @throws ContainerException
      * @throws NotFoundException
+     * @throws ContainerExceptionInterface
      */
-    public function build(string $name, array $arguments = [])
+    public function build(string $id, array $arguments = [])
     {
-        if (isset($this->aliases[$name])) {
-            return $this->build($this->aliases[$name]);
+        $registry = $this->registry;
+
+        if ($registry->aliases()->has($id)) {
+            return $this->build($registry->aliases()->get($id), $arguments);
         }
 
-        $factory = $this->resolveFactory($name);
+        $factory = $this->resolveFactory($id);
+
         if (null === $factory) {
             throw new NotFoundException(
-                sprintf('Unable to build service \'%s\': No valid factory could be found', $name)
+                sprintf('Unable to build service \'%s\': No valid factory could be found', $id)
             );
         }
 
-        return $this->invokeFactory($factory, $name, $arguments);
+        return $this->invokeFactory($factory, $id, $arguments);
     }
 
-    /**
-     * Set a service on the container
-     *
-     * @param string $name
-     * @param mixed  $service
-     *
-     * @return $this
-     */
-    public function set(string $name, $service): self
+    public function set(string $id, $service): self
     {
-        $this->services[$name] = $service;
-
+        $this->registry->services()->set($id, $service);
         return $this;
     }
 
     /**
-     * Register a factory for the container.
-     *
-     * @param string          $name    The name of the service to register.
-     * @param string|callable $factory The factory callable responsible for creating the service.
-     *
-     * @return $this
-     *
-     * @throws InvalidArgumentException If the provided factory is not string or callable
+     * @throws InvalidArgumentException
      */
-    public function setFactory(string $name, $factory): self
+    public function setFactory(string $id, $factory): self
     {
         if (is_string($factory)) {
-            return $this->setFactoryClass($name, $factory);
+            return $this->setFactoryClass($id, $factory);
         }
 
         if (!is_callable($factory)) {
@@ -208,80 +132,61 @@ final class Container implements ContainerInterface
                 sprintf(
                     'The \'factory\' argument must be of type \'string\' or \'callable\';'
                     . '\'%s\' provided for service \'%s\'',
-                    is_object($factory) ? get_class($factory) : gettype($factory),
-                    $name
-                )
+                    get_debug_type($factory),
+                    $id,
+                ),
             );
         }
 
-        $this->factories[$name] = $factory;
-
+        $this->registry->factories()->set($id, $factory);
         return $this;
     }
 
-    /**
-     * Set the class name of a factory that will create service $name.
-     *
-     * @param string      $name         The name of the service to set the factory for.
-     * @param string      $factoryClass The fully qualified class name of the factory.
-     * @param string|null $method       The name of the factory method to call.
-     *
-     * @return $this
-     */
-    public function setFactoryClass(string $name, string $factoryClass, string $method = null): self
+    public function setFactoryClass(string $id, string $factoryClass, string $method = null): self
     {
-        $this->factoryClasses[$name] = [$factoryClass, $method];
-
+        $this->registry->factoryClasses()->set($id, [$factoryClass, $method ?? '__invoke']);
         return $this;
     }
 
     /**
-     * Set an alias for a given service
-     *
-     * @param string $alias The name of the alias to set
-     * @param string $name  The name of the service that
-     *
-     * @return $this
-     *
      * @throws InvalidArgumentException
      */
-    public function setAlias(string $alias, string $name): self
+    public function setAlias(string $alias, string $id): self
     {
-        if (!isset($this->services[$name]) && !isset($this->factories[$name]) && !isset($this->factoryClasses[$name])) {
+        $registry = $this->registry;
+
+        if (
+            !$registry->services()->has($id)
+            && !$registry->factories()->has($id)
+            && !$registry->factoryClasses()->has($id)
+        ) {
             throw new InvalidArgumentException(
-                sprintf('Unable to configure alias \'%s\' for unknown service \'%s\'', $alias, $name)
+                sprintf('Unable to configure alias \'%s\' for unknown service \'%s\'', $alias, $id)
             );
         }
 
-        if ($alias === $name) {
+        if ($alias === $id) {
             throw new InvalidArgumentException(
-                sprintf('Unable to configure alias \'%s\' with identical service name \'%s\'', $alias, $name)
+                sprintf('Unable to configure alias \'%s\' with identical service name \'%s\'', $alias, $id)
             );
         }
 
-        $this->aliases[$alias] = $name;
-
+        $registry->aliases()->set($alias, $id);
         return $this;
     }
 
     /**
-     * @param callable   $factory
-     * @param string     $name
-     * @param array|null $options
-     *
-     * @return mixed
-     *
      * @throws ContainerExceptionInterface
      */
-    private function invokeFactory(callable $factory, string $name, array $options = null)
+    private function invokeFactory(callable $factory, string $id, array $options = null): mixed
     {
         try {
-            return $factory($this, $name, $options);
+            return $factory($this, $id, $options);
         } catch (ContainerExceptionInterface $e) {
             throw $e;
         } catch (\Throwable $e) {
             throw new ContainerException(
-                sprintf('The service \'%s\' could not be created: %s', $name, $e->getMessage()),
+                sprintf('The service \'%s\' could not be created: %s', $id, $e->getMessage()),
                 $e->getCode(),
                 $e
             );
@@ -289,49 +194,42 @@ final class Container implements ContainerInterface
     }
 
     /**
-     * @param string $name
-     *
-     * @return callable|null
-     *
-     * @throws ContainerException
+     * @throws ContainerExceptionInterface
      */
-    private function resolveFactory(string $name): ?callable
+    private function resolveFactory(string $id): ?callable
     {
+        $registry = $this->registry;
+
         $factory = null;
-        if (isset($this->factories[$name])) {
-            $factory = $this->factories[$name];
-        } elseif (isset($this->factoryClasses[$name][0])) {
-            $factory = $this->resolveFactoryClass(
-                $name,
-                $this->factoryClasses[$name][0],
-                $this->factoryClasses[$name][0] ?? null
-            );
-        } elseif (class_exists($name, true)) {
+        if ($registry->factories()->has($id)) {
+            $factory = $registry->factories()->get($id);
+        } elseif ($registry->factoryClasses()->has($id)) {
+            $factoryClass = $registry->factoryClasses()->get($id);
+
+            if (is_string($factoryClass)) {
+                $factory = $this->resolveFactoryClass($id, $factoryClass, null);
+            } elseif (is_array($factoryClass) && isset($factoryClass[0])) {
+                $factory = $this->resolveFactoryClass($id, $factoryClass[0], $factoryClass[1] ?? null);
+            }
+        } elseif (class_exists($id, true)) {
             $factory = $this->createObjectFactory();
         }
 
         if (null !== $factory && !is_callable($factory)) {
-            throw new ContainerException(sprintf('Factory registered for service \'%s\', must be callable', $name));
+            throw new ContainerException(sprintf('Factory registered for service \'%s\', must be callable', $id));
         }
 
         return $factory;
     }
 
     /**
-     * @param string      $name
-     * @param string      $factoryClassName
-     * @param string|null $methodName
-     *
-     * @return array
-     *
-     * @throws CircularDependencyException
-     * @throws ContainerException
+     * @throws ContainerExceptionInterface
      */
-    private function resolveFactoryClass(string $name, string $factoryClassName, ?string $methodName): array
+    private function resolveFactoryClass(string $id, string $factoryClassName, ?string $methodName): array
     {
-        if ($factoryClassName === $name) {
+        if ($factoryClassName === $id) {
             throw new CircularDependencyException(
-                sprintf('A circular configuration dependency was detected for service \'%s\'', $name)
+                sprintf('A circular configuration dependency was detected for service \'%s\'', $id),
             );
         }
 
@@ -341,7 +239,7 @@ final class Container implements ContainerInterface
                     sprintf(
                         'Failed to create the factory for service \'%s\': The factory class \'%s\' could not be found',
                         $factoryClassName,
-                        $name
+                        $id,
                     )
                 );
             }

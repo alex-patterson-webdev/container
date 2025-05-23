@@ -8,27 +8,14 @@ use Arp\Container\ContainerInterface;
 use Arp\Container\Exception\ContainerException;
 use Arp\Container\Provider\Exception\ServiceProviderException;
 
-/**
- * @author  Alex Patterson <alex.patterson.webdev@gmail.com>
- * @package Arp\Container\Provider
- */
 final class ConfigServiceProvider implements ServiceProviderInterface
 {
     public const ALIASES = 'aliases';
     public const FACTORIES = 'factories';
     public const SERVICES = 'services';
 
-    /**
-     * @var array
-     */
-    private array $config;
-
-    /**
-     * @param array $config
-     */
-    public function __construct(array $config)
+    public function __construct(private readonly array $config)
     {
-        $this->config = $config;
     }
 
     /**
@@ -39,8 +26,8 @@ final class ConfigServiceProvider implements ServiceProviderInterface
     public function registerServices(ContainerInterface $container): void
     {
         if (isset($this->config[self::SERVICES]) && is_array($this->config[self::SERVICES])) {
-            foreach ($this->config[self::SERVICES] as $name => $service) {
-                $container->set($name, $service);
+            foreach ($this->config[self::SERVICES] as $id => $service) {
+                $container->set($id, $service);
             }
         }
 
@@ -54,77 +41,61 @@ final class ConfigServiceProvider implements ServiceProviderInterface
     }
 
     /**
-     * @param ContainerInterface $container
-     * @param array              $factories
-     *
      * @throws ServiceProviderException
      */
     private function registerFactories(ContainerInterface $container, array $factories): void
     {
-        foreach ($factories as $name => $factory) {
+        foreach ($factories as $id => $factory) {
             if (is_array($factory)) {
-                $this->registerArrayFactory($container, $name, $factory);
+                $this->registerArrayFactory($container, $id, $factory);
                 continue;
             }
 
             if (is_string($factory)) {
-                $container->setFactoryClass($name, $factory);
+                $container->setFactoryClass($id, $factory);
                 continue;
             }
 
-            $this->registerFactory($container, $name, $factory);
+            $this->registerFactory($container, $id, $factory);
         }
     }
 
     /**
-     * Register a factory that was provided as a configuration array. Using the array format of [$factory, $methodName]
-     *
-     * @param ContainerInterface $container
-     * @param string             $serviceName
-     * @param array              $factoryConfig
-     *
      * @throws ServiceProviderException
      */
-    private function registerArrayFactory(
-        ContainerInterface $container,
-        string $serviceName,
-        array $factoryConfig
-    ): void {
-        $factory = $factoryConfig[0] ?? null;
-        if (null !== $factory) {
-            $methodName = $factoryConfig[1] ?? null;
+    private function registerArrayFactory(ContainerInterface $container, string $id, array $config): void
+    {
+        if (is_callable($config)) {
+            $this->registerFactory($container, $id, $config);
+            return;
+        }
 
-            if (is_string($factory)) {
-                $container->setFactoryClass($serviceName, $factory, $methodName);
-                return;
-            }
+        if (!isset($config[0])) {
+            throw new ServiceProviderException(
+                sprintf('Failed to register service \'%s\': The provided array configuration is invalid', $id),
+            );
+        }
 
-            if (is_object($factory) || is_callable($factory)) {
-                $this->registerFactory($container, $serviceName, $factory, $methodName);
-                return;
-            }
+        if (is_string($config[0])) {
+            $container->setFactoryClass($id, $config[0], $config[1] ?? '__invoke');
+            return;
         }
 
         throw new ServiceProviderException(
-            sprintf('Failed to register service \'%s\': The provided array configuration is invalid', $serviceName)
+            sprintf('Failed to register service \'%s\': The factory provided is not callable', $id),
         );
     }
 
     /**
-     * @param ContainerInterface     $container
-     * @param string                 $serviceName
-     * @param object|callable|string $factory
-     * @param string|null            $methodName
-     *
      * @throws ServiceProviderException
      */
     private function registerFactory(
         ContainerInterface $container,
         string $serviceName,
-        $factory,
+        object|callable $factory,
         string $methodName = null
     ): void {
-        $methodName = $methodName ?? '__invoke';
+        $methodName ??= '__invoke';
 
         if (!is_callable($factory) && !$factory instanceof \Closure) {
             $factory = [$factory, $methodName];
@@ -142,15 +113,12 @@ final class ConfigServiceProvider implements ServiceProviderInterface
             throw new ServiceProviderException(
                 sprintf('Failed to set factory for service \'%s\': %s', $serviceName, $e->getMessage()),
                 $e->getCode(),
-                $e
+                $e,
             );
         }
     }
 
     /**
-     * @param ContainerInterface $container
-     * @param array              $aliases
-     *
      * @throws ServiceProviderException
      */
     private function registerAliases(ContainerInterface $container, array $aliases): void
@@ -167,7 +135,7 @@ final class ConfigServiceProvider implements ServiceProviderInterface
                         $e->getMessage()
                     ),
                     $e->getCode(),
-                    $e
+                    $e,
                 );
             }
         }
