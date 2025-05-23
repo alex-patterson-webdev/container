@@ -5,3 +5,5 @@ composer.phar
 coverage.xml
 .php_cs.cache
 clover.xml
+test/cache/
+test/coverage/

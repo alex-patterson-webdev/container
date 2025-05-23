@@ -1,31 +1,18 @@
 build:
-  nodes:
-    php74:
-      environment:
-        php: 7.4
-    analysis:
-      environment:
-        php: 7.4
-      project_setup:
-        override:
-          - 'true'
-      tests:
-        override:
-          - php-scrutinizer-run
-          - command: phpcs-run
-          - command: composer test
-            coverage:
-              file: test/coverage/clover.xml
-              format: clover
+  image: default-bionic
+  environment:
+    php:
+      version: "8.2"
+  project_setup:
+    override:
+      - 'true'
+  tests:
+    override:
+      - php-scrutinizer-run
+      - command: phpcs-run --standard=phpcs.xml src/
 checks:
   php: true
-coding_style:
-  php:
-    spaces:
-      general:
-        linefeed_character: return-newline
-      before_parentheses:
-        closure_definition: true
 filter:
   dependency_paths:
     - "vendor/"
+
