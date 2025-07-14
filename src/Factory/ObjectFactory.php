@@ -12,7 +12,7 @@ final class ObjectFactory implements ServiceFactoryInterface
     /**
      * @throws ServiceFactoryException
      */
-    public function __invoke(ContainerInterface $container, string $name, array $options = null): object
+    public function __invoke(ContainerInterface $container, string $name, ?array $options = null): object
     {
         if (!class_exists($name, true)) {
             throw new ServiceFactoryException(

@@ -24,8 +24,8 @@ final class Container implements ContainerInterface
      * @throws ContainerException
      */
     public function __construct(
-        ServiceProviderInterface $serviceProvider = null,
-        ContainerRegistryInterface $containerRegistry = null,
+        ?ServiceProviderInterface $serviceProvider = null,
+        ?ContainerRegistryInterface $containerRegistry = null,
     ) {
         $this->registry = $containerRegistry ?? new ContainerRegistry();
 
@@ -142,7 +142,7 @@ final class Container implements ContainerInterface
         return $this;
     }
 
-    public function setFactoryClass(string $id, string $factoryClass, string $method = null): self
+    public function setFactoryClass(string $id, string $factoryClass, ?string $method = null): self
     {
         $this->registry->factoryClasses()->set($id, [$factoryClass, $method ?? '__invoke']);
         return $this;
@@ -178,7 +178,7 @@ final class Container implements ContainerInterface
     /**
      * @throws ContainerExceptionInterface
      */
-    private function invokeFactory(callable $factory, string $id, array $options = null): mixed
+    private function invokeFactory(callable $factory, string $id, ?array $options = null): mixed
     {
         try {
             return $factory($this, $id, $options);

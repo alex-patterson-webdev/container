@@ -18,7 +18,7 @@ interface ContainerInterface extends \Psr\Container\ContainerInterface
      */
     public function setFactory(string $id, $factory): self;
 
-    public function setFactoryClass(string $id, string $factoryClass, string $method = null): self;
+    public function setFactoryClass(string $id, string $factoryClass, ?string $method = null): self;
 
     /**
      * @throws InvalidArgumentException

@@ -93,7 +93,7 @@ final class ConfigServiceProvider implements ServiceProviderInterface
         ContainerInterface $container,
         string $serviceName,
         object|callable $factory,
-        string $methodName = null
+        ?string $methodName = null
     ): void {
         $methodName ??= '__invoke';
 
