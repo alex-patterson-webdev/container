@@ -93,7 +93,7 @@ final class Container implements ContainerInterface
      * @throws NotFoundException
      * @throws ContainerExceptionInterface
      */
-    public function build(string $id, array $arguments = [])
+    public function build(string $id, ?array $arguments = null): mixed
     {
         $registry = $this->registry;
 

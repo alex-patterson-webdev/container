@@ -24,6 +24,6 @@ final class ObjectFactory implements ServiceFactoryInterface
             );
         }
 
-        return (null === $options) ? new $name() : new $name(...$options);
+        return (null === $options) ? new $name() : new $name($options);
     }
 }

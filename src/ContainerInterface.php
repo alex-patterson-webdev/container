@@ -29,7 +29,7 @@ interface ContainerInterface extends \Psr\Container\ContainerInterface
      * @throws ContainerException
      * @throws NotFoundException
      */
-    public function build(string $id, array $arguments = []);
+    public function build(string $id, ?array $arguments = null): mixed;
 
     /**
      * @throws ContainerException
