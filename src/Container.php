@@ -58,12 +58,11 @@ final class Container implements ContainerInterface
      */
     public function get(string $id): mixed
     {
-        $registry = $this->registry;
-
         $id = $this->resolveAlias($id);
 
-        if ($registry->services()->has($id)) {
-            return $registry->services()->get($id);
+        $services = $this->registry->services();
+        if ($services->has($id)) {
+            return $services->get($id);
         }
 
         return $this->createService($id, null, true);
