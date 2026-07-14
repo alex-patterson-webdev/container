@@ -15,6 +15,7 @@ use Arp\Container\Provider\ServiceProviderInterface;
 use Arp\Container\Registry\ContainerRegistry;
 use Arp\Container\Registry\ContainerRegistryInterface;
 use Psr\Container\ContainerExceptionInterface;
+use Psr\Container\NotFoundExceptionInterface;
 
 final class Container implements ContainerInterface
 {
@@ -41,7 +42,8 @@ final class Container implements ContainerInterface
         return $registry->services()->has($id)
             || $registry->factories()->has($id)
             || $registry->aliases()->has($id)
-            || $registry->factoryClasses()->has($id);
+            || $registry->factoryClasses()->has($id)
+            || class_exists($id, true);
     }
 
     /**
@@ -49,7 +51,7 @@ final class Container implements ContainerInterface
      * @throws NotFoundException
      * @throws ContainerExceptionInterface
      */
-    public function get(string $id)
+    public function get(string $id): mixed
     {
         $registry = $this->registry;
 
@@ -61,32 +63,7 @@ final class Container implements ContainerInterface
             return $registry->services()->get($id);
         }
 
-        if ($registry->requested()->has($id)) {
-            throw new CircularDependencyException(
-                sprintf(
-                    'A circular dependency has been detected for service \'%s\'. The dependency graph includes %s',
-                    $id,
-                    implode(',', $registry->requested()->keys())
-                )
-            );
-        }
-
-        $factory = $this->resolveFactory($id);
-
-        if (null !== $factory) {
-            $registry->requested()->set($id, true);
-            $service = $this->invokeFactory($factory, $id);
-            $this->set($id, $service);
-            $registry->requested()->remove($id);
-        }
-
-        if (isset($service)) {
-            return $service;
-        }
-
-        throw new NotFoundException(
-            sprintf('Service \'%s\' could not be found registered with the container', $id),
-        );
+        return $this->createService($id, null, true);
     }
 
     /**
@@ -101,15 +78,7 @@ final class Container implements ContainerInterface
             return $this->build($registry->aliases()->get($id), $arguments);
         }
 
-        $factory = $this->resolveFactory($id);
-
-        if (null === $factory) {
-            throw new NotFoundException(
-                sprintf('Unable to build service \'%s\': No valid factory could be found', $id)
-            );
-        }
-
-        return $this->invokeFactory($factory, $id, $arguments);
+        return $this->createService($id, $arguments, false);
     }
 
     public function set(string $id, $service): self
@@ -182,15 +151,70 @@ final class Container implements ContainerInterface
     {
         try {
             return $factory($this, $id, $options);
+        } catch (NotFoundExceptionInterface $e) {
+            throw $this->createFactoryException($id, $e);
         } catch (ContainerExceptionInterface $e) {
             throw $e;
         } catch (\Throwable $e) {
-            throw new ContainerException(
-                sprintf('The service \'%s\' could not be created: %s', $id, $e->getMessage()),
-                $e->getCode(),
-                $e
+            throw $this->createFactoryException($id, $e);
+        }
+    }
+
+    /**
+     * @throws CircularDependencyException
+     * @throws NotFoundException
+     * @throws ContainerExceptionInterface
+     */
+    private function createService(string $id, ?array $options, bool $shared): mixed
+    {
+        $requested = $this->registry->requested();
+
+        if ($requested->has($id)) {
+            throw new CircularDependencyException(
+                sprintf(
+                    'A circular dependency has been detected for service \'%s\'. The dependency graph includes %s',
+                    $id,
+                    implode(',', $requested->keys()),
+                ),
             );
         }
+
+        $requested->set($id, true);
+
+        try {
+            try {
+                $factory = $this->resolveFactory($id);
+            } catch (NotFoundExceptionInterface $e) {
+                throw $this->createFactoryException($id, $e);
+            }
+
+            if (null === $factory) {
+                throw new NotFoundException(
+                    $shared
+                        ? sprintf('Service \'%s\' could not be found registered with the container', $id)
+                        : sprintf('Unable to build service \'%s\': No valid factory could be found', $id),
+                );
+            }
+
+            $service = $this->invokeFactory($factory, $id, $options);
+
+            if ($shared) {
+                $this->set($id, $service);
+            }
+
+            return $service;
+        } finally {
+            $requested->remove($id);
+        }
+    }
+
+    private function createFactoryException(string $id, \Throwable $previous): ContainerException
+    {
+        return new ContainerException(
+            sprintf('The service \'%s\' could not be created', $id),
+            $previous->getCode(),
+            $previous,
+        );
     }
 
     /**
@@ -238,8 +262,8 @@ final class Container implements ContainerInterface
                 throw new ContainerException(
                     sprintf(
                         'Failed to create the factory for service \'%s\': The factory class \'%s\' could not be found',
-                        $factoryClassName,
                         $id,
+                        $factoryClassName,
                     )
                 );
             }

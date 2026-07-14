@@ -173,4 +173,14 @@ final class RegistryTest extends MockeryTestCase
         yield 'integer' => [42];
         yield 'array' => [['key' => 'value']];
     }
+
+    public function testRetainsNullValue(): void
+    {
+        $registry = new Registry();
+
+        $registry->set('value', null);
+
+        $this->assertTrue($registry->has('value'));
+        $this->assertNull($registry->get('value'));
+    }
 }

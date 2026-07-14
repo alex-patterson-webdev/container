@@ -6,10 +6,12 @@ namespace ArpTest\Container;
 
 use Arp\Container\Container;
 use Arp\Container\ContainerInterface;
+use Arp\Container\Exception\CircularDependencyException;
 use Arp\Container\Exception\ContainerException;
 use Arp\Container\Factory\ServiceFactoryInterface;
 use Mockery\Adapter\Phpunit\MockeryTestCase;
 use Psr\Container\ContainerExceptionInterface;
+use Psr\Container\NotFoundExceptionInterface;
 
 /**
  * @covers \Arp\Container\Container
@@ -53,6 +55,24 @@ final class ContainerBehaviorTest extends MockeryTestCase
         $container->set('service', $replacement);
 
         self::assertSame($replacement, $container->get('service'));
+    }
+
+    public function testHasReturnsTrueForImplicitlyResolvableClass(): void
+    {
+        $container = new Container();
+
+        self::assertTrue($container->has(\stdClass::class));
+        self::assertInstanceOf(\stdClass::class, $container->get(\stdClass::class));
+    }
+
+    public function testStoresAndReturnsNull(): void
+    {
+        $container = new Container();
+
+        $container->set('value', null);
+
+        self::assertTrue($container->has('value'));
+        self::assertNull($container->get('value'));
     }
 
     public function testFactoryIsLazyAndItsResultIsShared(): void
@@ -105,6 +125,16 @@ final class ContainerBehaviorTest extends MockeryTestCase
         self::assertSame($value, $container->get('value'));
     }
 
+    public function testFactoryMayReturnNull(): void
+    {
+        $container = new Container();
+        $container->setFactory('value', static fn (): null => null);
+
+        self::assertNull($container->get('value'));
+        self::assertTrue($container->has('value'));
+        self::assertNull($container->get('value'));
+    }
+
     /**
      * @return iterable<string, array{mixed}>
      */
@@ -153,10 +183,128 @@ final class ContainerBehaviorTest extends MockeryTestCase
             self::assertSame(123, $caught->getCode());
             self::assertSame($previous, $caught->getPrevious());
             self::assertSame(
-                "The service 'service' could not be created: Sensitive failure detail",
+                "The service 'service' could not be created",
                 $caught->getMessage(),
             );
         }
+    }
+
+    public function testMissingFactoryDependencyIsAConstructionFailureForRequestedService(): void
+    {
+        $container = new Container();
+        $container->setFactory(
+            'service',
+            static fn (ContainerInterface $container): mixed => $container->get('missing-dependency'),
+        );
+
+        try {
+            $container->get('service');
+            self::fail('Expected a container exception to be thrown.');
+        } catch (ContainerExceptionInterface $caught) {
+            self::assertNotInstanceOf(NotFoundExceptionInterface::class, $caught);
+            self::assertInstanceOf(NotFoundExceptionInterface::class, $caught->getPrevious());
+        }
+    }
+
+    public function testResolutionStateIsClearedAfterFactoryFailure(): void
+    {
+        $container = new Container();
+        $service = new \stdClass();
+        $attempt = 0;
+        $container->setFactory(
+            'service',
+            static function () use (&$attempt, $service): object {
+                if (0 === $attempt++) {
+                    throw new \RuntimeException('First attempt failed');
+                }
+
+                return $service;
+            },
+        );
+
+        try {
+            $container->get('service');
+            self::fail('Expected the first factory attempt to fail.');
+        } catch (ContainerException) {
+        }
+
+        self::assertSame($service, $container->get('service'));
+    }
+
+    public function testResolutionCanBeRetriedAfterMissingDependencyIsRegistered(): void
+    {
+        $container = new Container();
+        $dependency = new \stdClass();
+        $container->setFactory(
+            'service',
+            static fn (ContainerInterface $container): mixed => $container->get('dependency'),
+        );
+
+        try {
+            $container->get('service');
+            self::fail('Expected the missing dependency to fail the first attempt.');
+        } catch (ContainerException) {
+        }
+
+        $container->set('dependency', $dependency);
+
+        self::assertSame($dependency, $container->get('service'));
+    }
+
+    public function testBuildDetectsCircularFactoryDependency(): void
+    {
+        $container = new Container();
+        $container->setFactory(
+            'service',
+            static fn (ContainerInterface $container): mixed => $container->build('service'),
+        );
+
+        $this->expectException(CircularDependencyException::class);
+        $this->expectExceptionMessage(
+            "A circular dependency has been detected for service 'service'. "
+            . 'The dependency graph includes service',
+        );
+
+        $container->build('service');
+    }
+
+    public function testIndirectFactoryClassCycleIsDetected(): void
+    {
+        $container = new Container();
+        $container->setFactoryClass('service-a', 'service-b');
+        $container->setFactoryClass('service-b', 'service-a');
+
+        $this->expectException(CircularDependencyException::class);
+        $this->expectExceptionMessage(
+            "A circular dependency has been detected for service 'service-a'. "
+            . 'The dependency graph includes service-a,service-b',
+        );
+
+        $container->get('service-a');
+    }
+
+    public function testResolutionStateIsClearedAfterCircularDependency(): void
+    {
+        $container = new Container();
+        $container->setFactory(
+            'service-a',
+            static fn (ContainerInterface $container): mixed => $container->get('service-b'),
+        );
+        $container->setFactory(
+            'service-b',
+            static fn (ContainerInterface $container): mixed => $container->get('service-a'),
+        );
+
+        try {
+            $container->get('service-a');
+            self::fail('Expected circular service factories to fail.');
+        } catch (CircularDependencyException) {
+        }
+
+        $service = new \stdClass();
+        $container->setFactory('service-a', static fn (): object => $service);
+
+        self::assertSame($service, $container->get('service-a'));
     }
 
     public function testAliasPassesTargetServiceNameToFactory(): void

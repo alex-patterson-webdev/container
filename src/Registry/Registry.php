@@ -22,7 +22,7 @@ final class Registry implements RegistryInterface
 
     public function has(string $key): bool
     {
-        return isset($this->registry[$key]);
+        return array_key_exists($key, $this->registry);
     }
 
     public function get(string $key): mixed

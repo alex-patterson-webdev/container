@@ -29,7 +29,7 @@ final class ContainerTest extends MockeryTestCase
     {
         $container = new Container();
 
-        $id = \stdClass::class;
+        $id = 'service';
         $service = new \stdClass();
 
         $this->assertFalse($container->has($id));
@@ -43,7 +43,7 @@ final class ContainerTest extends MockeryTestCase
     {
         $container = new Container();
 
-        $id = \stdClass::class;
+        $id = 'missing-service';
 
         $this->assertFalse($container->has($id));
     }
@@ -242,7 +242,7 @@ final class ContainerTest extends MockeryTestCase
 
         $this->expectException(ContainerException::class);
         $this->expectExceptionMessage(
-            sprintf('The service \'%s\' could not be created: %s', $name, $exceptionMessage)
+            sprintf('The service \'%s\' could not be created', $name)
         );
 
         $container->get($name);
@@ -256,7 +256,7 @@ final class ContainerTest extends MockeryTestCase
         $container = new Container();
 
         $name = \stdClass::class;
-        $this->assertFalse($container->has($name));
+        $this->assertTrue($container->has($name));
         $service = $container->get(\stdClass::class);
 
         $this->assertInstanceOf($name, $service);
@@ -315,8 +315,8 @@ final class ContainerTest extends MockeryTestCase
         $this->expectExceptionMessage(
             sprintf(
                 'Failed to create the factory for service \'%s\': The factory class \'%s\' could not be found',
-                $factoryClassName,
-                $serviceName
+                $serviceName,
+                $factoryClassName
             )
         );
 
