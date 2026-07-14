@@ -25,6 +25,8 @@ interface ContainerInterface extends \Psr\Container\ContainerInterface
      */
     public function setAlias(string $alias, string $id): self;
 
+    public function remove(string $id): self;
+
     /**
      * @throws ContainerException
      * @throws NotFoundException

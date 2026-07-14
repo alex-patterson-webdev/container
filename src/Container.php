@@ -39,9 +39,16 @@ final class Container implements ContainerInterface
     {
         $registry = $this->registry;
 
+        if ($registry->aliases()->has($id)) {
+            try {
+                $id = $this->resolveAlias($id);
+            } catch (ContainerExceptionInterface) {
+                return true;
+            }
+        }
+
         return $registry->services()->has($id)
             || $registry->factories()->has($id)
-            || $registry->aliases()->has($id)
             || $registry->factoryClasses()->has($id)
             || class_exists($id, true);
     }
@@ -55,9 +62,7 @@ final class Container implements ContainerInterface
     {
         $registry = $this->registry;
 
-        if ($registry->aliases()->has($id)) {
-            return $this->get($registry->aliases()->get($id));
-        }
+        $id = $this->resolveAlias($id);
 
         if ($registry->services()->has($id)) {
             return $registry->services()->get($id);
@@ -74,15 +79,14 @@ final class Container implements ContainerInterface
     {
         $registry = $this->registry;
 
-        if ($registry->aliases()->has($id)) {
-            return $this->build($registry->aliases()->get($id), $arguments);
-        }
+        $id = $this->resolveAlias($id);
 
         return $this->createService($id, $arguments, false);
     }
 
-    public function set(string $id, $service): self
+    public function set(string $id, mixed $service): self
     {
+        $this->clearDefinition($id);
         $this->registry->services()->set($id, $service);
         return $this;
     }
@@ -107,12 +111,14 @@ final class Container implements ContainerInterface
             );
         }
 
+        $this->clearDefinition($id);
         $this->registry->factories()->set($id, $factory);
         return $this;
     }
 
     public function setFactoryClass(string $id, string $factoryClass, ?string $method = null): self
     {
+        $this->clearDefinition($id);
         $this->registry->factoryClasses()->set($id, [$factoryClass, $method ?? '__invoke']);
         return $this;
     }
@@ -122,25 +128,27 @@ final class Container implements ContainerInterface
      */
     public function setAlias(string $alias, string $id): self
     {
-        $registry = $this->registry;
-
-        if (
-            !$registry->services()->has($id)
-            && !$registry->factories()->has($id)
-            && !$registry->factoryClasses()->has($id)
-        ) {
-            throw new InvalidArgumentException(
-                sprintf('Unable to configure alias \'%s\' for unknown service \'%s\'', $alias, $id)
-            );
-        }
-
         if ($alias === $id) {
             throw new InvalidArgumentException(
                 sprintf('Unable to configure alias \'%s\' with identical service name \'%s\'', $alias, $id)
             );
         }
 
-        $registry->aliases()->set($alias, $id);
+        if (!$this->has($id)) {
+            throw new InvalidArgumentException(
+                sprintf('Unable to configure alias \'%s\' for unknown service \'%s\'', $alias, $id)
+            );
+        }
+
+        $this->assertAliasNotCircular($alias, $id);
+        $this->clearDefinition($alias);
+        $this->registry->aliases()->set($alias, $id);
+        return $this;
+    }
+
+    public function remove(string $id): self
+    {
+        $this->clearDefinition($id);
         return $this;
     }
 
@@ -199,7 +207,7 @@ final class Container implements ContainerInterface
             $service = $this->invokeFactory($factory, $id, $options);
 
             if ($shared) {
-                $this->set($id, $service);
+                $this->registry->services()->set($id, $service);
             }
 
             return $service;
@@ -215,6 +223,94 @@ final class Container implements ContainerInterface
             $previous->getCode(),
             $previous,
         );
+    }
+
+    /**
+     * @throws CircularDependencyException
+     * @throws ContainerException
+     */
+    private function resolveAlias(string $id): string
+    {
+        $aliases = $this->registry->aliases();
+        $resolvedId = $id;
+        $path = [];
+
+        while ($aliases->has($resolvedId)) {
+            if (in_array($resolvedId, $path, true)) {
+                $path[] = $resolvedId;
+
+                throw new CircularDependencyException(
+                    sprintf(
+                        'A circular alias dependency has been detected for alias \'%s\'. The alias graph includes %s',
+                        $id,
+                        implode(',', $path),
+                    ),
+                );
+            }
+
+            $path[] = $resolvedId;
+            $target = $aliases->get($resolvedId);
+
+            if (!is_string($target)) {
+                throw new ContainerException(
+                    sprintf('Alias \'%s\' has an invalid target definition', $resolvedId),
+                );
+            }
+
+            $resolvedId = $target;
+        }
+
+        return $resolvedId;
+    }
+
+    /**
+     * @throws InvalidArgumentException
+     */
+    private function assertAliasNotCircular(string $alias, string $id): void
+    {
+        $aliases = $this->registry->aliases();
+        $path = [$alias];
+        $target = $id;
+
+        while (true) {
+            if (in_array($target, $path, true)) {
+                $path[] = $target;
+
+                throw new InvalidArgumentException(
+                    sprintf(
+                        'Unable to configure circular alias \'%s\'. The alias graph includes %s',
+                        $alias,
+                        implode(',', $path),
+                    ),
+                );
+            }
+
+            $path[] = $target;
+
+            if (!$aliases->has($target)) {
+                return;
+            }
+
+            $nextTarget = $aliases->get($target);
+
+            if (!is_string($nextTarget)) {
+                throw new InvalidArgumentException(
+                    sprintf('Unable to configure alias \'%s\': Alias \'%s\' has an invalid target', $alias, $target),
+                );
+            }
+
+            $target = $nextTarget;
+        }
+    }
+
+    private function clearDefinition(string $id): void
+    {
+        $registry = $this->registry;
+
+        $registry->aliases()->remove($id);
+        $registry->services()->remove($id);
+        $registry->factories()->remove($id);
+        $registry->factoryClasses()->remove($id);
     }
 
     /**
