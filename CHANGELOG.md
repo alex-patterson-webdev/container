@@ -22,7 +22,10 @@ All notable changes to this project will be documented in this file.
   PHPStan Mockery 2.0.0, and PHP_CodeSniffer 3.13.5.
 - Keep `psr/container` 2.0.2 as the only direct runtime package dependency.
 - Remove the unnecessary development minimum-stability settings and private Composer repository declaration.
-- Make `has()` report implicitly resolvable class IDs as available, consistently with `get()`.
+- Require service IDs to have an explicit stored value, factory, factory-class definition, or alias to an explicit
+  target; loadable class names are no longer inferred as services.
+- Keep `ObjectFactory` as an explicitly selected construction policy through `setFactory()`, `setFactoryClass()`, and
+  configuration-driven factory definitions.
 - Use last-explicit-definition-wins behaviour across stored values, factories, factory classes, and aliases.
 - Change `ServiceProviderInterface::registerServices()` to accept `ContainerInterface` rather than final `Container`.
 - Declare `mixed` as the `ServiceFactoryInterface::__invoke()` return type and document factory option shapes.
@@ -55,7 +58,11 @@ All notable changes to this project will be documented in this file.
 - Consumers must run PHP 8.4 or newer.
 - Providers implementing this package's `ServiceProviderInterface` must accept `ContainerInterface`.
 - Factory implementations must declare a return type compatible with `mixed`.
-- Consumers relying on `has(FQCN)` returning `false` before first resolution must update that assumption.
+- Consumers relying on implicit FQCN construction must register the class ID explicitly. `has(FQCN)` now returns
+  `false`, and `get(FQCN)` or `build(FQCN)` raises `NotFoundException`, when the ID has no definition.
+- Use `setFactory(FQCN, $factory)` or `setFactoryClass(FQCN, FactoryClass::class)` for application-owned construction.
+  For deliberately simple reflection construction, explicitly use
+  `setFactory(FQCN, new Arp\Container\Factory\ObjectFactory())` or configure `ObjectFactory::class` as the factory class.
 - Consumers declaring conflicting service/factory/alias definitions for one ID must account for deterministic
   last-definition-wins replacement.
 - Invalid provider configuration that was previously ignored or leaked a `TypeError` now raises

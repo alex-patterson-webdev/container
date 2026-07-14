@@ -1,6 +1,7 @@
 # ARP Container
 
-`alex-patterson-webdev/container` is a small, mutable PSR-11 dependency injection container component library.
+`alex-patterson-webdev/container` is a small, mutable, factory-first PSR-11 dependency injection container component
+library.
 
 It stores shared values, resolves lazy shared factories, builds non-shared values with options, supports aliases and
 configuration providers, and reports resolution failures through PSR-11 exception contracts.
@@ -41,6 +42,12 @@ factory result.
 
 Any PHP value is a valid service, including `null`, `false`, zero, an empty string, arrays, resources, callables, and
 objects. Service identifiers are strings.
+
+Service availability is explicit. A loadable class name is not a service definition: `has(SomeClass::class)` returns
+`false`, while `get(SomeClass::class)` and `build(SomeClass::class)` raise `NotFoundException` until that identifier is
+registered through `set()`, `setFactory()`, `setFactoryClass()`, or an equivalent configuration-provider definition.
+The container does not perform autowiring, constructor dependency inference, classpath scanning, or implicit object
+construction.
 
 ## Factories
 
@@ -97,38 +104,52 @@ $container->setFactory(ApiClient::class, ApiClientFactory::class);
 $container->setFactoryClass(ApiClient::class, ApiClientFactory::class, 'create');
 ```
 
-Factory classes are themselves resolved through the container and must produce a callable pair. Implement reusable
-factory contracts with `Arp\Container\Factory\ServiceFactoryInterface`.
+Both calls explicitly define `ApiClient::class`. Factory classes are themselves resolved through the container and
+must produce a callable pair. A loadable factory class named by `setFactoryClass()` does not need a separate service
+registration: the container constructs and caches it because that class was explicitly selected as the service's
+factory. Implement reusable factory contracts with `Arp\Container\Factory\ServiceFactoryInterface`.
 
-### ObjectFactory and implicit classes
+### Explicit ObjectFactory
 
-`Arp\Container\Factory\ObjectFactory` constructs the class named by the requested service ID. A class ID without an
-explicit definition is implicitly resolved through this factory:
+`Arp\Container\Factory\ObjectFactory` constructs the class named by the requested service ID only when it is explicitly
+selected as that service's construction policy:
 
 ```php
+use Arp\Container\Factory\ObjectFactory;
+
 $container = new Container();
+$container->setFactory(stdClass::class, new ObjectFactory());
 
 assert($container->has(stdClass::class));
 $object = $container->get(stdClass::class);
 ```
 
+The configuration-first equivalent is also supported:
+
+```php
+$container->setFactoryClass(HealthCheck::class, ObjectFactory::class);
+```
+
+Without one of those definitions, class existence alone does not make an ID available and `ObjectFactory` is never
+selected automatically.
+
 With `null` options, `ObjectFactory` calls the constructor with no arguments. With an options array, it passes that
 entire array as one constructor argument; it does not unpack the array:
 
 ```php
+$container->setFactory(ApiClient::class, new ObjectFactory());
 $client = $container->build(ApiClient::class, [
     'endpoint' => 'https://example.test',
 ]); // equivalent to new ApiClient(['endpoint' => 'https://example.test'])
 ```
 
 When `ObjectFactory` is invoked, unknown, non-instantiable, or constructor-failing classes raise
-`ServiceFactoryException`. Constructor failures are available as the previous exception. A completely unknown ID that
-the container cannot select for implicit construction raises `NotFoundException` before `ObjectFactory` is invoked.
+`ServiceFactoryException`. Constructor failures are available as the previous exception. An unknown ID with no
+explicit factory definition raises `NotFoundException` before `ObjectFactory` is involved.
 
 ## Aliases
 
-Alias targets must be resolvable when configured. Targets may be stored services, factories, existing aliases, or
-implicitly resolvable classes.
+Alias targets may be stored services, factories, factory classes, or existing aliases.
 
 ```php
 $container->setFactory(ApiClient::class, ApiClientFactory::class);
@@ -140,6 +161,11 @@ $client = $container->get('default-client');
 
 Alias chains are followed by `has()`, `get()`, and `build()`. Circular alias configuration is rejected, and malformed
 cycles injected through a custom registry fail with `CircularDependencyException` instead of recursing indefinitely.
+
+For compatibility with existing mutation behavior, `setAlias()` may retain a loadable class name as its target before
+that class has an explicit definition. The alias remains unavailable: `has($alias)` returns `false`, and `get($alias)`
+and `build($alias)` raise `NotFoundException` without constructing the class. Explicitly registering the target later
+makes the alias available.
 
 Removing an alias does not remove its target. Removing a target leaves dependent aliases configured but unavailable:
 `has($alias)` returns `false` and `get($alias)` raises `NotFoundException`. Re-registering the target makes those aliases
@@ -213,8 +239,10 @@ container contract rather than the final concrete class.
 - Other factory and provider failures are wrapped with a safe outer message and retained as the previous exception.
 - Circular factory dependencies are detected for both shared `get()` and non-shared `build()` resolution.
 - Resolution state is always cleaned after success or failure, so a corrected dependency can be retried.
-- `has()` returns `true` for known definitions and implicitly resolvable class names. It may still be followed by a
-  general container exception if a known factory or class cannot be constructed, as permitted by PSR-11.
+- `has()` returns `true` only for a stored service, registered factory, registered factory class, or alias whose final
+  target has one of those explicit definitions. It is side-effect free and never constructs a service.
+- `get()` raises `NotFoundException` for every unknown identifier, including a valid unregistered class name.
+- `build()` requires an explicitly registered factory or factory-class recipe; it never infers one from a class name.
 
 ## Public API
 
@@ -253,8 +281,16 @@ Production classes are autoloaded from `Arp\Container\` through `src/`.
 ## Migration Notes for the Unreleased PHP 8.4 Baseline
 
 - PHP 8.4 is now the minimum; Composer resolves dependencies against platform PHP 8.4.0.
-- `has(SomeClass::class)` now returns `true` when that class can be selected for implicit construction. Previously it
-  returned `false` until the first successful `get()`.
+- Class names are no longer implicitly constructible. `has(SomeClass::class)` is `false`, and `get()` or `build()`
+  raises `NotFoundException`, until the class ID is explicitly registered. This intentional breaking change is
+  intended for the next compatibility release; this repository work does not create that release or tag.
+- Migrate previous implicit-class calls by registering a service factory with `setFactory()`, a configuration-friendly
+  factory class with `setFactoryClass()`, or `ObjectFactory` explicitly for deliberately simple construction:
+
+  ```php
+  $container->setFactoryClass(ApiClient::class, ApiClientFactory::class);
+  $container->setFactory(HealthCheck::class, new ObjectFactory());
+  ```
 - Registered and factory-returned `null` values are now valid shared services.
 - Explicit service, factory, factory-class, and alias registrations for the same ID now replace one another. Review
   configuration that intentionally declared more than one definition kind for an ID.
