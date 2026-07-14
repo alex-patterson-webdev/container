@@ -1,14 +1,21 @@
 # ARP Container
 
-`alex-patterson-webdev/container` is a small, mutable, factory-first PSR-11 dependency injection container component
-library.
+`alex-patterson-webdev/container` is a lightweight PHP 8.4 PSR-11 container with explicit service registration,
+first-class factories, configuration-friendly factory classes, aliases, and predictable shared or fresh construction.
+It works as a standalone component and as the service container for configuration-driven ARP applications.
 
-It stores shared values, resolves lazy shared factories, builds non-shared values with options, supports aliases and
-configuration providers, and reports resolution failures through PSR-11 exception contracts.
+Services are registered explicitly. A loadable class name is a useful service ID, but it is not automatically treated
+as a service definition.
 
-This package is independently usable infrastructure. It is not an ARP application module and does not provide module
-registration, application bootstrapping, Doctrine or Messenger integration, database access, queues, or
-application-specific services.
+## Features
+
+- Store any PHP value, including objects, scalars, arrays, callables, and `null`.
+- Create lazy shared services with callable factories or reusable factory classes.
+- Build fresh values from an explicitly registered factory recipe.
+- Register service definitions from arrays with `ConfigServiceProvider`.
+- Use aliases, alias chains, deterministic replacement, and idempotent removal.
+- Detect circular factory and alias dependencies.
+- Report missing and failed services through PSR-11 exception contracts.
 
 ## Requirements
 
@@ -21,300 +28,433 @@ application-specific services.
 composer require alex-patterson-webdev/container
 ```
 
-## Basic Usage
+## Quick Start
+
+Create a container, store a value, and retrieve it by its string ID:
 
 ```php
+<?php
+
 use Arp\Container\Container;
 
 $container = new Container();
-$clock = new DateTimeImmutable();
 
-$container->set('clock', $clock);
+$container->set('application.name', 'Example');
 
-if ($container->has('clock')) {
-    assert($container->get('clock') === $clock);
-}
+assert($container->has('application.name'));
+assert('Example' === $container->get('application.name'));
 ```
 
-`Container` implements `Arp\Container\ContainerInterface`, which extends
-`Psr\Container\ContainerInterface`. Stored services are shared: repeated `get()` calls return the same stored value or
-factory result.
+`Container` implements `Arp\Container\ContainerInterface`, which extends `Psr\Container\ContainerInterface`.
 
-Any PHP value is a valid service, including `null`, `false`, zero, an empty string, arrays, resources, callables, and
-objects. Service identifiers are strings.
+## Service Values and Explicit IDs
 
-Service availability is explicit. A loadable class name is not a service definition: `has(SomeClass::class)` returns
-`false`, while `get(SomeClass::class)` and `build(SomeClass::class)` raise `NotFoundException` until that identifier is
-registered through `set()`, `setFactory()`, `setFactoryClass()`, or an equivalent configuration-provider definition.
-The container does not perform autowiring, constructor dependency inference, classpath scanning, or implicit object
-construction.
-
-## Factories
-
-Register a callable factory with `setFactory()`:
+`set()` accepts any PHP value. Presence is tracked independently of the value, so falsy values and `null` remain valid
+services:
 
 ```php
-use Arp\Container\Container;
+<?php
+
+$container->set('application.debug', false);
+$container->set('application.metadata', ['environment' => 'production']);
+$container->set('application.optional_value', null);
+$container->set('application.retry_count', 0);
+
+assert($container->has('application.optional_value'));
+assert(null === $container->get('application.optional_value'));
+```
+
+Class and interface names make descriptive IDs when the service is registered explicitly:
+
+```php
+<?php
+
+$logger = new Logger();
+
+$container->set(LoggerInterface::class, $logger);
+
+assert($container->has(LoggerInterface::class));
+assert($logger === $container->get(LoggerInterface::class));
+```
+
+`class_exists(Logger::class)` alone does not make `Logger::class` available. Until an ID has a stored service, factory,
+factory-class recipe, or available alias, `has()` returns `false` and `get()` raises `NotFoundException`.
+
+## Callable Factories
+
+Factories create services lazily. A concise factory may declare only the arguments it uses:
+
+```php
+<?php
+
 use Arp\Container\ContainerInterface;
 
-$container = new Container();
-$container->set('config', ['endpoint' => 'https://example.test']);
 $container->setFactory(
-    ApiClient::class,
-    static function (
-        ContainerInterface $container,
-        string $requestedName,
-        ?array $options,
-    ): ApiClient {
-        $config = $options ?? $container->get('config');
-
-        return new ApiClient($config);
-    },
+    ClockInterface::class,
+    static fn (ContainerInterface $container): ClockInterface => new SystemClock(),
 );
 
-$client = $container->get(ApiClient::class);
+$clock = $container->get(ClockInterface::class);
+```
+
+The container invokes every user-defined factory with three arguments, but PHP permits unused trailing arguments to be
+omitted from the callable declaration. The complete signature is:
+
+```php
+<?php
+
+use Arp\Container\ContainerInterface;
+
+$container->setFactory(
+    'http_client.default',
+    static function (
+        ContainerInterface $container,
+        string $serviceName,
+        ?array $options = null,
+    ): HttpClient {
+        $defaults = $container->get('http_client.defaults');
+        if (!$defaults instanceof HttpClientOptions) {
+            throw new RuntimeException('Invalid HTTP client defaults');
+        }
+
+        $baseUri = $options['base_uri'] ?? $defaults->baseUri;
+        $timeout = $options['timeout'] ?? $defaults->timeout;
+
+        return new HttpClient($baseUri, $timeout, $serviceName);
+    },
+);
 ```
 
 Factories receive, in order:
 
-1. the ARP container;
-2. the resolved target service name; and
+1. the ARP `ContainerInterface`;
+2. the resolved target service ID; and
 3. a nullable options array.
 
-`get()` invokes a factory lazily with `null` options and caches its result. The factory runs once unless its definition
-is replaced or removed.
+Calling `get('http_client.default')` passes `null` options and caches the result. Calling
+`build('http_client.default', $options)` passes that array and returns a fresh result.
 
-`build()` invokes the factory without reading or replacing a cached shared result:
+## Factory Classes
+
+Factory classes keep construction logic reusable and independently testable. Implementing `ServiceFactoryInterface`
+documents the standard callable contract:
 
 ```php
-$client = $container->build(ApiClient::class, [
-    'endpoint' => 'https://preview.example.test',
+<?php
+
+use Arp\Container\ContainerInterface;
+use Arp\Container\Factory\Exception\ServiceFactoryException;
+use Arp\Container\Factory\ServiceFactoryInterface;
+
+final readonly class HttpClient
+{
+    public function __construct(
+        public string $baseUri,
+        public int $timeout,
+        public string $serviceName,
+    ) {
+    }
+}
+
+final class HttpClientFactory implements ServiceFactoryInterface
+{
+    public function __invoke(
+        ContainerInterface $container,
+        string $serviceName,
+        ?array $options = null,
+    ): HttpClient {
+        $optionsByService = $container->get('http_client.options');
+        if (!is_array($optionsByService)) {
+            throw new ServiceFactoryException('HTTP client options must be an array');
+        }
+
+        $configuredOptions = $optionsByService[$serviceName] ?? null;
+        if (!is_array($configuredOptions)) {
+            throw new ServiceFactoryException(
+                sprintf("No HTTP client options are configured for '%s'", $serviceName),
+            );
+        }
+
+        $effectiveOptions = array_replace($configuredOptions, $options ?? []);
+        $baseUri = $effectiveOptions['base_uri'] ?? null;
+        $timeout = $effectiveOptions['timeout'] ?? null;
+
+        if (!is_string($baseUri) || !is_int($timeout)) {
+            throw new ServiceFactoryException(
+                sprintf("Invalid HTTP client options for '%s'", $serviceName),
+            );
+        }
+
+        return new HttpClient($baseUri, $timeout, $serviceName);
+    }
+}
+```
+
+Register the class directly as the construction recipe for a service:
+
+```php
+<?php
+
+$container->setFactoryClass(
+    'http_client.camera',
+    HttpClientFactory::class,
+);
+```
+
+The factory class does not need a separate service registration when it is loadable and can be constructed without
+arguments. The container resolves and caches the factory object, then calls `__invoke()`. To use another public method,
+pass its name as the third argument:
+
+```php
+<?php
+
+$container->setFactoryClass(
+    ReportService::class,
+    ReportServiceFactory::class,
+    'create',
+);
+```
+
+The resolved factory class and selected method must form a callable pair. Registration is lazy, so invalid factory
+classes or methods fail when the service is requested.
+
+## Factory Options and Reuse
+
+Factory options are supplied at build time; they are not stored by `setFactory()` or `setFactoryClass()`. Reusable
+factory classes can obtain per-service defaults from another explicitly registered service and use the requested ID to
+select the correct configuration:
+
+```php
+<?php
+
+$container->set('http_client.options', [
+    'http_client.camera' => [
+        'base_uri' => 'http://camera.local',
+        'timeout' => 10,
+    ],
+    'http_client.notifications' => [
+        'base_uri' => 'https://notifications.example',
+        'timeout' => 30,
+    ],
 ]);
+
+$container->setFactoryClass('http_client.camera', HttpClientFactory::class);
+$container->setFactoryClass('http_client.notifications', HttpClientFactory::class);
+
+$cameraClient = $container->get('http_client.camera');
+$notificationClient = $container->get('http_client.notifications');
+
+assert($cameraClient !== $notificationClient);
+assert('http://camera.local' === $cameraClient->baseUri);
+assert('https://notifications.example' === $notificationClient->baseUri);
 ```
 
-Each `build()` call invokes the factory again. Aliases are resolved before invocation, so factories receive the target
-service name rather than the alias.
+Each service ID has its own shared result. Both IDs reuse `HttpClientFactory`, while the factory selects the appropriate
+defaults by `$serviceName`.
 
-### Factory classes
-
-A factory class or registered factory-service method can be configured lazily:
+`build()` passes temporary options to the same registered recipe. In the factory above, build-time values override the
+configured defaults through `array_replace()`:
 
 ```php
-$container->setFactory(ApiClient::class, ApiClientFactory::class);
-$container->setFactoryClass(ApiClient::class, ApiClientFactory::class, 'create');
+<?php
+
+$fastCameraClient = $container->build('http_client.camera', [
+    'timeout' => 1,
+]);
+
+assert(1 === $fastCameraClient->timeout);
+assert($fastCameraClient !== $cameraClient);
+assert($cameraClient === $container->get('http_client.camera'));
 ```
 
-Both calls explicitly define `ApiClient::class`. Factory classes are themselves resolved through the container and
-must produce a callable pair. A loadable factory class named by `setFactoryClass()` does not need a separate service
-registration: the container constructs and caches it because that class was explicitly selected as the service's
-factory. Implement reusable factory contracts with `Arp\Container\Factory\ServiceFactoryInterface`.
+The exact meaning and precedence of options belongs to the factory implementation. The container only passes the
+nullable array unchanged.
 
-### Explicit ObjectFactory
+## Configuration-Driven Registration
 
-`Arp\Container\Factory\ObjectFactory` constructs the class named by the requested service ID only when it is explicitly
-selected as that service's construction policy:
+`ConfigServiceProvider` applies stored services, factories, and aliases in that order. This makes string factory-class
+definitions convenient for application-owned configuration:
 
 ```php
-use Arp\Container\Factory\ObjectFactory;
+<?php
 
-$container = new Container();
-$container->setFactory(stdClass::class, new ObjectFactory());
-
-assert($container->has(stdClass::class));
-$object = $container->get(stdClass::class);
-```
-
-The configuration-first equivalent is also supported:
-
-```php
-$container->setFactoryClass(HealthCheck::class, ObjectFactory::class);
-```
-
-Without one of those definitions, class existence alone does not make an ID available and `ObjectFactory` is never
-selected automatically.
-
-With `null` options, `ObjectFactory` calls the constructor with no arguments. With an options array, it passes that
-entire array as one constructor argument; it does not unpack the array:
-
-```php
-$container->setFactory(ApiClient::class, new ObjectFactory());
-$client = $container->build(ApiClient::class, [
-    'endpoint' => 'https://example.test',
-]); // equivalent to new ApiClient(['endpoint' => 'https://example.test'])
-```
-
-When `ObjectFactory` is invoked, unknown, non-instantiable, or constructor-failing classes raise
-`ServiceFactoryException`. Constructor failures are available as the previous exception. An unknown ID with no
-explicit factory definition raises `NotFoundException` before `ObjectFactory` is involved.
-
-## Aliases
-
-Alias targets must be explicitly available when `setAlias()` is called. They may be stored services, factories,
-factory classes, or existing available aliases. A loadable class name without one of those definitions is rejected as
-an unknown service.
-
-```php
-$container->setFactory(ApiClient::class, ApiClientFactory::class);
-$container->setAlias('api-client', ApiClient::class);
-$container->setAlias('default-client', 'api-client');
-
-$client = $container->get('default-client');
-```
-
-Alias chains are followed by `has()`, `get()`, and `build()`. Circular alias configuration is rejected, and malformed
-cycles injected through a custom registry fail with `CircularDependencyException` instead of recursing indefinitely.
-
-Removing an alias does not remove its target. Removing a target leaves dependent aliases configured but unavailable:
-`has($alias)` returns `false` and `get($alias)` raises `NotFoundException`. Re-registering the target makes those aliases
-available again.
-
-## Replacement and Removal
-
-The container uses deterministic, last-explicit-definition-wins semantics for a service ID:
-
-```php
-$container->set('service', $first);
-$container->setFactory('service', $replacementFactory); // replaces the stored value
-
-$container->setAlias('service', 'target'); // replaces any value or factory named "service"
-$container->set('service', $replacement);  // replaces that alias
-```
-
-An internally cached shared factory result does not discard the factory definition, so `build()` remains available.
-Calling `set()` explicitly for that ID does discard the factory; a later `build()` then raises `NotFoundException` until
-a factory is registered again.
-
-`remove()` deletes the stored value, factory, factory-class definition, and alias for exactly one ID. Removing an
-unknown ID is an idempotent no-op.
-
-## Configuration Providers
-
-`ConfigServiceProvider` registers `services`, then `factories`, then `aliases`:
-
-```php
 use Arp\Container\Container;
-use Arp\Container\Factory\ObjectFactory;
+use Arp\Container\ContainerInterface;
 use Arp\Container\Provider\ConfigServiceProvider;
 
 $provider = new ConfigServiceProvider([
     'services' => [
-        'config' => ['environment' => 'production'],
+        'application.name' => 'Example',
+        'http_client.options' => [
+            'http_client.camera' => [
+                'base_uri' => 'http://camera.local',
+                'timeout' => 10,
+            ],
+        ],
     ],
     'factories' => [
-        ApiClient::class => ApiClientFactory::class,
-        HealthCheck::class => ObjectFactory::class,
-        Report::class => [ReportFactory::class, 'create'],
+        ClockInterface::class => static fn (ContainerInterface $container): ClockInterface => new SystemClock(),
+        'http_client.camera' => HttpClientFactory::class,
+        ReportService::class => [ReportServiceFactory::class, 'create'],
     ],
     'aliases' => [
-        'api-client' => ApiClient::class,
+        HttpClient::class => 'http_client.camera',
     ],
 ]);
+
+$container = new Container();
+$container->configure($provider);
+```
+
+`ConfigServiceProvider` implements `ServiceProviderInterface`, whose `registerServices()` method accepts
+`ContainerInterface`. Code working only with that contract can apply the provider directly:
+
+```php
+<?php
+
+/** @var ContainerInterface $container */
+$provider->registerServices($container);
+```
+
+The supported configuration shapes are:
+
+| Section | Shape | Registration performed |
+| --- | --- | --- |
+| `services` | `service-id => mixed` | `set()` |
+| `factories` | `service-id => callable` | `setFactory()` |
+| `factories` | `service-id => FactoryClass::class` | `setFactoryClass()` using `__invoke` |
+| `factories` | `service-id => [FactoryClass::class, 'method']` | `setFactoryClass()` using that method |
+| `aliases` | `alias-id => target-id` | `setAlias()` |
+
+Factory configuration does not include a registration-time options field. Store reusable configuration in the
+`services` section and/or pass temporary options to `build()`.
+
+A provider can also be supplied to the constructor:
+
+```php
+<?php
 
 $container = new Container($provider);
 ```
 
-Because registration uses that order and explicit definitions replace earlier definitions, a factory wins over a
-same-ID value and an alias wins over a same-ID value or factory.
+## Shared Services and Fresh Builds
 
-Each section must be an array and every service/alias identifier must be a string. Factory definitions may be callable,
-a factory class string, a callable array, or `[factory-class-string, method-string]`. Invalid sections, identifiers,
-factory tuples, and aliases raise `ServiceProviderException`; `Container::configure()` wraps provider failures in a
-`ContainerException` and preserves the original exception.
+Factory results resolved through `get()` are shared by service ID:
 
-`ServiceProviderInterface::registerServices()` receives `ContainerInterface`, allowing providers to depend on the
-container contract rather than the final concrete class.
+```php
+<?php
 
-## PSR-11 and Exception Behaviour
+$first = $container->get('http_client.camera');
+$second = $container->get('http_client.camera');
 
-- A missing requested ID raises `Arp\Container\Exception\NotFoundException`, which implements
-  `Psr\Container\NotFoundExceptionInterface`.
-- Container, runtime, invalid-argument, circular-dependency, and service-factory failures implement
-  `Psr\Container\ContainerExceptionInterface` through the package exception hierarchy.
-- A missing dependency encountered while constructing a known service is reported as a general `ContainerException`,
-  not as though the requested service were missing.
-- Existing non-not-found PSR container exceptions from factories propagate unchanged.
-- Other factory and provider failures are wrapped with a safe outer message and retained as the previous exception.
-- Circular factory dependencies are detected for both shared `get()` and non-shared `build()` resolution.
-- Resolution state is always cleaned after success or failure, so a corrected dependency can be retried.
-- `has()` returns `true` only for a stored service, registered factory, registered factory class, or alias whose final
-  target has one of those explicit definitions. It is side-effect free and never constructs a service.
-- `get()` raises `NotFoundException` for every unknown identifier, including a valid unregistered class name.
-- `build()` requires an explicitly registered factory or factory-class recipe; it never infers one from a class name.
+assert($first === $second);
 
-## Public API
+$fresh = $container->build('http_client.camera');
 
-Primary container API:
+assert($fresh !== $first);
+assert($first === $container->get('http_client.camera'));
+```
 
-- `Arp\Container\ContainerInterface`
-- `Arp\Container\Container`
+`build()` requires an explicitly registered callable factory or factory-class recipe. A stored value alone cannot be
+built, and a loadable class name is never selected automatically.
 
-Factory API:
+## Explicit ObjectFactory
 
-- `Arp\Container\Factory\ServiceFactoryInterface`
-- `Arp\Container\Factory\ObjectFactory`
-- `Arp\Container\Factory\Exception\ServiceFactoryException`
+`ObjectFactory` is an opt-in construction policy for simple classes:
 
-Provider API:
+```php
+<?php
 
-- `Arp\Container\Provider\ServiceProviderInterface`
-- `Arp\Container\Provider\ConfigServiceProvider`
-- `Arp\Container\Provider\Exception\ServiceProviderException`
+use Arp\Container\Factory\ObjectFactory;
 
-Registry API for advanced storage composition:
+$container->setFactory(HealthCheck::class, new ObjectFactory());
 
-- `Arp\Container\Registry\RegistryInterface` and `Registry`
-- `Arp\Container\Registry\ContainerRegistryInterface` and `ContainerRegistry`
+$shared = $container->get(HealthCheck::class);
+$fresh = $container->build(HealthCheck::class);
 
-Container exceptions:
+assert($shared !== $fresh);
+```
 
-- `ContainerException`
-- `RuntimeException`
-- `NotFoundException`
-- `CircularDependencyException`
-- `InvalidArgumentException`
+With `null` options, `ObjectFactory` calls the constructor without arguments. When `build()` supplies an array,
+`ObjectFactory` passes that entire array as one constructor argument; it does not unpack the array.
 
-Production classes are autoloaded from `Arp\Container\` through `src/`.
+## Availability, Aliases, and Mutation
 
-## Migration Notes for the Unreleased PHP 8.4 Baseline
+`has()` reports explicit availability without invoking a factory or constructing a service:
 
-- PHP 8.4 is now the minimum; Composer resolves dependencies against platform PHP 8.4.0.
-- Class names are no longer implicitly constructible. `has(SomeClass::class)` is `false`, and `get()` or `build()`
-  raises `NotFoundException`, until the class ID is explicitly registered. This intentional breaking change is
-  intended for the next compatibility release; this repository work does not create that release or tag.
-- Migrate previous implicit-class calls by registering a service factory with `setFactory()`, a configuration-friendly
-  factory class with `setFactoryClass()`, or `ObjectFactory` explicitly for deliberately simple construction:
+```php
+<?php
 
-  ```php
-  $container->setFactoryClass(ApiClient::class, ApiClientFactory::class);
-  $container->setFactory(HealthCheck::class, new ObjectFactory());
-  ```
-- Registered and factory-returned `null` values are now valid shared services.
-- Explicit service, factory, factory-class, and alias registrations for the same ID now replace one another. Review
-  configuration that intentionally declared more than one definition kind for an ID.
-- `ContainerInterface` adds `remove(string $id): self`.
-- `ServiceProviderInterface::registerServices()` now accepts `ContainerInterface` rather than the concrete `Container`.
-  Provider implementations using the concrete parameter must widen it.
-- `ServiceFactoryInterface::__invoke()` now declares a `mixed` return type. Implementations must use a compatible return
-  type.
-- Malformed `ConfigServiceProvider` sections and definitions now raise `ServiceProviderException` instead of being
-  ignored or leaking `TypeError`.
-- Factory and provider wrapper messages no longer copy arbitrary underlying exception messages. Inspect `getPrevious()`
-  when trusted diagnostic detail is needed.
-- Alias chains are supported and cycles are rejected explicitly.
+$container = new Container();
 
-See [CHANGELOG.md](CHANGELOG.md) for the complete unreleased change summary. No release or tag is created by these
-changes.
+assert(class_exists(HttpClient::class));
+assert(!$container->has(HttpClient::class));
 
-## Development
+$container->setFactoryClass('logger.application', LoggerFactory::class);
+$container->setAlias(LoggerInterface::class, 'logger.application');
 
-The repository-local wrappers run Composer and PHP in an extension-free PHP 8.4 CLI container. No application,
-database, queue, or other external service is required.
+assert($container->has(LoggerInterface::class));
+assert($container->get('logger.application') === $container->get(LoggerInterface::class));
+```
+
+Alias targets must already be explicit and available. Alias chains are supported, and aliases resolve to the final
+target before the factory is called. Removing a target leaves dependent aliases configured but unavailable until that
+target is registered again.
+
+`set()`, `setFactory()`, `setFactoryClass()`, and `setAlias()` use last-definition-wins behavior for the same ID. Each
+new explicit definition removes the previous value, factory, factory-class recipe, or alias for that ID.
+
+```php
+<?php
+
+$container->remove('logger.application');
+
+assert(!$container->has('logger.application'));
+assert(!$container->has(LoggerInterface::class));
+```
+
+`remove()` is idempotent and removes every definition for exactly the supplied ID. Removing an alias does not remove
+its target.
+
+`has()` being `true` means a definition is available; it does not guarantee that a lazy factory will complete
+successfully.
+
+## PSR-11 and Error Handling
+
+| Situation | Result |
+| --- | --- |
+| Unknown or unregistered ID | `Psr\Container\NotFoundExceptionInterface` |
+| Known service whose factory fails | `Psr\Container\ContainerExceptionInterface` |
+| Missing dependency inside a known factory | Outer container exception with the not-found cause preserved |
+| Circular factory or alias dependency | `Arp\Container\Exception\CircularDependencyException` |
+
+The package exception hierarchy implements the corresponding PSR-11 contracts. Unexpected factory and provider
+failures receive safe outer messages, and the original exception remains available through `getPrevious()` for trusted
+diagnostics. Existing non-not-found PSR container exceptions from factories propagate unchanged.
+
+## Public API at a Glance
+
+| Method | Purpose |
+| --- | --- |
+| `set(string $id, mixed $service)` | Store a shared value immediately |
+| `setFactory(string $id, mixed $factory)` | Register a callable factory or factory-class string |
+| `setFactoryClass(string $id, string $factoryClass, ?string $method = null)` | Register a lazy factory-class recipe |
+| `has(string $id)` | Check explicit availability without construction |
+| `get(string $id)` | Resolve a shared value or cached factory result |
+| `build(string $id, ?array $arguments = null)` | Invoke a registered factory recipe for a fresh value |
+| `setAlias(string $alias, string $id)` | Point an alias at an available definition |
+| `remove(string $id)` | Remove all definitions for one ID |
+| `configure(ServiceProviderInterface $provider)` | Apply provider-owned registrations |
+
+Advanced consumers can supply custom `RegistryInterface` implementations through `ContainerRegistryInterface`.
+
+## Development and QA
+
+The repository-local wrappers run the package in a PHP 8.4 CLI container. No external services are required.
 
 ```bash
 bin/php -v
 bin/composer install
-bin/composer validate --strict
-bin/composer check-platform-reqs
 bin/composer test
 bin/composer analyse
 bin/composer cs-check
@@ -322,14 +462,16 @@ bin/composer audit --locked
 bin/composer qa
 ```
 
-`bin/qa` is a shortcut for `bin/composer qa`. The complete QA command runs strict Composer validation, platform checks,
-PHPUnit, PHPStan level 9, PHP_CodeSniffer, PHP CS Fixer dry-run, Composer audit, and `git diff --check`.
+`bin/composer qa` runs strict Composer validation, platform checks, PHPUnit, PHPStan level 9, PHP_CodeSniffer, PHP CS
+Fixer dry-run, Composer audit, and `git diff --check`. Apply intentional formatting fixes with `bin/composer cs-fix`.
 
-Default QA commands do not modify source files. Apply intentional formatting fixes with:
+## Compatibility and Migration
 
-```bash
-bin/composer cs-fix
-```
+PHP 8.4 is the minimum supported version. Consumers upgrading from the former implicit-class behavior must explicitly
+register class IDs with `set()`, `setFactory()`, `setFactoryClass()`, or an equivalent provider definition. Explicit
+`ObjectFactory` registration is available for deliberately simple construction.
+
+See [CHANGELOG.md](CHANGELOG.md) for the complete Unreleased compatibility and migration notes.
 
 ## License
 
