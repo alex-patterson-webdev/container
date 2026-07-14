@@ -31,16 +31,15 @@ final class ContainerAliasTest extends TestCase
         self::assertSame($service, $container->get('second-alias'));
     }
 
-    public function testAliasToUnregisteredClassDoesNotMakeItAvailable(): void
+    public function testAliasRejectsUnregisteredClass(): void
     {
         $container = new Container();
 
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage(
+            "Unable to configure alias 'service' for unknown service 'stdClass'",
+        );
         $container->setAlias('service', \stdClass::class);
-
-        self::assertFalse($container->has('service'));
-
-        $this->expectException(NotFoundException::class);
-        $container->get('service');
     }
 
     public function testDuplicateAliasReplacesItsTarget(): void

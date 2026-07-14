@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ArpTest\Container;
 
 use Arp\Container\Container;
+use Arp\Container\Exception\InvalidArgumentException;
 use Arp\Container\Exception\NotFoundException;
 use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
@@ -97,30 +98,29 @@ final class ExplicitServiceDefinitionTest extends MockeryTestCase
         self::assertSame(1, ConstructorCounterService::$constructions);
     }
 
-    public function testAliasToUnregisteredFqcnRemainsUnavailableWithoutConstruction(): void
+    public function testAliasRejectsUnregisteredFqcnWithoutConstruction(): void
     {
         $container = new Container();
-        $container->setAlias('counter-service', ConstructorCounterService::class);
 
+        try {
+            $container->setAlias('counter-service', ConstructorCounterService::class);
+            self::fail('Expected an alias to an unregistered class ID to be rejected.');
+        } catch (InvalidArgumentException $caught) {
+            self::assertSame(
+                sprintf(
+                    "Unable to configure alias 'counter-service' for unknown service '%s'",
+                    ConstructorCounterService::class,
+                ),
+                $caught->getMessage(),
+            );
+        }
+
+        self::assertSame(0, ConstructorCounterService::$constructions);
         self::assertFalse($container->has('counter-service'));
-        self::assertSame(0, ConstructorCounterService::$constructions);
-
-        try {
-            $container->get('counter-service');
-            self::fail('Expected an alias to an unregistered class ID to be missing.');
-        } catch (NotFoundExceptionInterface) {
-        }
-
-        try {
-            $container->build('counter-service');
-            self::fail('Expected an alias to an unregistered class ID to have no build recipe.');
-        } catch (NotFoundExceptionInterface) {
-        }
-
-        self::assertSame(0, ConstructorCounterService::$constructions);
 
         $service = new ConstructorCounterService();
         $container->set(ConstructorCounterService::class, $service);
+        $container->setAlias('counter-service', ConstructorCounterService::class);
 
         self::assertTrue($container->has('counter-service'));
         self::assertSame($service, $container->get('counter-service'));

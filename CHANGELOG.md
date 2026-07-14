@@ -26,6 +26,8 @@ All notable changes to this project will be documented in this file.
   target; loadable class names are no longer inferred as services.
 - Keep `ObjectFactory` as an explicitly selected construction policy through `setFactory()`, `setFactoryClass()`, and
   configuration-driven factory definitions.
+- Require alias targets to be explicitly available when configured; class existence alone no longer permits alias
+  registration.
 - Use last-explicit-definition-wins behaviour across stored values, factories, factory classes, and aliases.
 - Change `ServiceProviderInterface::registerServices()` to accept `ContainerInterface` rather than final `Container`.
 - Declare `mixed` as the `ServiceFactoryInterface::__invoke()` return type and document factory option shapes.

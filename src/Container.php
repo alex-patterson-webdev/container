@@ -132,7 +132,7 @@ final class Container implements ContainerInterface
             );
         }
 
-        if (!$this->has($id) && !class_exists($id, true)) {
+        if (!$this->has($id)) {
             throw new InvalidArgumentException(
                 sprintf('Unable to configure alias \'%s\' for unknown service \'%s\'', $alias, $id)
             );

@@ -149,7 +149,9 @@ explicit factory definition raises `NotFoundException` before `ObjectFactory` is
 
 ## Aliases
 
-Alias targets may be stored services, factories, factory classes, or existing aliases.
+Alias targets must be explicitly available when `setAlias()` is called. They may be stored services, factories,
+factory classes, or existing available aliases. A loadable class name without one of those definitions is rejected as
+an unknown service.
 
 ```php
 $container->setFactory(ApiClient::class, ApiClientFactory::class);
@@ -161,11 +163,6 @@ $client = $container->get('default-client');
 
 Alias chains are followed by `has()`, `get()`, and `build()`. Circular alias configuration is rejected, and malformed
 cycles injected through a custom registry fail with `CircularDependencyException` instead of recursing indefinitely.
-
-For compatibility with existing mutation behavior, `setAlias()` may retain a loadable class name as its target before
-that class has an explicit definition. The alias remains unavailable: `has($alias)` returns `false`, and `get($alias)`
-and `build($alias)` raise `NotFoundException` without constructing the class. Explicitly registering the target later
-makes the alias available.
 
 Removing an alias does not remove its target. Removing a target leaves dependent aliases configured but unavailable:
 `has($alias)` returns `false` and `get($alias)` raises `NotFoundException`. Re-registering the target makes those aliases
