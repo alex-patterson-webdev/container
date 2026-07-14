@@ -10,7 +10,6 @@ use Arp\Container\Exception\InvalidArgumentException;
 use Arp\Container\Exception\NotFoundException;
 use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
-use Arp\Container\Provider\Exception\ServiceProviderException;
 use Arp\Container\Provider\ServiceProviderInterface;
 use Arp\Container\Registry\ContainerRegistry;
 use Arp\Container\Registry\ContainerRegistryInterface;
@@ -407,15 +406,14 @@ final class Container implements ContainerInterface
     {
         try {
             $serviceProvider->registerServices($this);
-        } catch (ServiceProviderException $e) {
+        } catch (\Throwable $e) {
             throw new ContainerException(
                 sprintf(
-                    'Failed to register services using provider \'%s\': %s',
+                    'Failed to register services using provider \'%s\'',
                     get_class($serviceProvider),
-                    $e->getMessage()
                 ),
                 $e->getCode(),
-                $e
+                $e,
             );
         }
     }

@@ -413,17 +413,40 @@ final class ContainerTest extends MockeryTestCase
             ->with($container)
             ->andThrow($exception);
 
-        $this->expectException(ContainerException::class);
-        $this->expectExceptionCode($exceptionCode);
-        $this->expectExceptionMessage(
-            sprintf(
-                'Failed to register services using provider \'%s\': %s',
-                get_class($provider),
-                $exceptionMessage
-            )
-        );
+        try {
+            $container->configure($provider);
+            self::fail('Expected service provider configuration to fail.');
+        } catch (ContainerException $caught) {
+            self::assertSame($exceptionCode, $caught->getCode());
+            self::assertSame($exception, $caught->getPrevious());
+            self::assertSame(
+                sprintf("Failed to register services using provider '%s'", get_class($provider)),
+                $caught->getMessage(),
+            );
+        }
+    }
 
-        $container->configure($provider);
+    public function testConfigureWrapsUnexpectedProviderFailure(): void
+    {
+        $container = new Container();
+        $provider = \Mockery::mock(ServiceProviderInterface::class);
+        $exception = new \RuntimeException('Sensitive provider failure', 543);
+
+        $provider->expects('registerServices')
+            ->with($container)
+            ->andThrow($exception);
+
+        try {
+            $container->configure($provider);
+            self::fail('Expected service provider configuration to fail.');
+        } catch (ContainerException $caught) {
+            self::assertSame(543, $caught->getCode());
+            self::assertSame($exception, $caught->getPrevious());
+            self::assertSame(
+                sprintf("Failed to register services using provider '%s'", get_class($provider)),
+                $caught->getMessage(),
+            );
+        }
     }
 
     /**
