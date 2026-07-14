@@ -57,12 +57,11 @@ final class ContainerBehaviorTest extends MockeryTestCase
         self::assertSame($replacement, $container->get('service'));
     }
 
-    public function testHasReturnsTrueForImplicitlyResolvableClass(): void
+    public function testHasReturnsFalseForUnregisteredClass(): void
     {
         $container = new Container();
 
-        self::assertTrue($container->has(\stdClass::class));
-        self::assertInstanceOf(\stdClass::class, $container->get(\stdClass::class));
+        self::assertFalse($container->has(\stdClass::class));
     }
 
     public function testStoresAndReturnsNull(): void

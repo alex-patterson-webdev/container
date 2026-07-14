@@ -48,8 +48,7 @@ final class Container implements ContainerInterface
 
         return $registry->services()->has($id)
             || $registry->factories()->has($id)
-            || $registry->factoryClasses()->has($id)
-            || class_exists($id, true);
+            || $registry->factoryClasses()->has($id);
     }
 
     /**
@@ -135,7 +134,7 @@ final class Container implements ContainerInterface
             );
         }
 
-        if (!$this->has($id)) {
+        if (!$this->has($id) && !class_exists($id, true)) {
             throw new InvalidArgumentException(
                 sprintf('Unable to configure alias \'%s\' for unknown service \'%s\'', $alias, $id)
             );
@@ -349,8 +348,6 @@ final class Container implements ContainerInterface
                     sprintf('Factory class definition for service \'%s\' is invalid', $id),
                 );
             }
-        } elseif (class_exists($id, true)) {
-            $factory = $this->createObjectFactory();
         }
 
         if (null !== $factory && !is_callable($factory)) {

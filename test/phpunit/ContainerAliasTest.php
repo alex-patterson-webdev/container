@@ -31,14 +31,16 @@ final class ContainerAliasTest extends TestCase
         self::assertSame($service, $container->get('second-alias'));
     }
 
-    public function testAliasMayTargetAnImplicitlyResolvableClass(): void
+    public function testAliasToUnregisteredClassDoesNotMakeItAvailable(): void
     {
         $container = new Container();
 
         $container->setAlias('service', \stdClass::class);
 
-        self::assertTrue($container->has('service'));
-        self::assertInstanceOf(\stdClass::class, $container->get('service'));
+        self::assertFalse($container->has('service'));
+
+        $this->expectException(NotFoundException::class);
+        $container->get('service');
     }
 
     public function testDuplicateAliasReplacesItsTarget(): void

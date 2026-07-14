@@ -251,17 +251,18 @@ final class ContainerTest extends MockeryTestCase
     /**
      * @throws ContainerExceptionInterface
      */
-    public function testGetWillCreateAndReturnUnregisteredServiceIfTheNameResolvesToAValidClassName(): void
+    public function testGetWillNotCreateAnUnregisteredClass(): void
     {
         $container = new Container();
 
         $name = \stdClass::class;
-        $this->assertTrue($container->has($name));
-        $service = $container->get(\stdClass::class);
+        $this->assertFalse($container->has($name));
+        $this->expectException(NotFoundException::class);
+        $this->expectExceptionMessage(
+            sprintf('Service \'%s\' could not be found registered with the container', $name),
+        );
 
-        $this->assertInstanceOf($name, $service);
-        $this->assertTrue($container->has($name));
-        $this->assertSame($service, $container->get($name));
+        $container->get($name);
     }
 
     /**

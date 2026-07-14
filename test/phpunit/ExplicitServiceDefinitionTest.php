@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace ArpTest\Container;
 
 use Arp\Container\Container;
+use Arp\Container\Exception\NotFoundException;
 use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
 use Arp\Container\Provider\ConfigServiceProvider;
+use Arp\Container\Registry\ContainerRegistry;
+use Arp\Container\Registry\Registry;
+use ArpTest\Container\Fixture\ConstructorCounterService;
 use ArpTest\Container\Fixture\ExplicitService;
 use ArpTest\Container\Fixture\RecordingServiceFactory;
 use Mockery\Adapter\Phpunit\MockeryTestCase;
+use Psr\Container\NotFoundExceptionInterface;
 
 /**
  * @covers \Arp\Container\Container
@@ -19,7 +24,124 @@ final class ExplicitServiceDefinitionTest extends MockeryTestCase
 {
     protected function setUp(): void
     {
+        ConstructorCounterService::reset();
         RecordingServiceFactory::reset();
+    }
+
+    public function testUnregisteredFqcnIsNeverInferredOrStored(): void
+    {
+        $services = new Registry();
+        $factories = new Registry();
+        $factoryClasses = new Registry();
+        $requested = new Registry();
+        $container = new Container(containerRegistry: new ContainerRegistry(
+            services: $services,
+            factories: $factories,
+            factoryClasses: $factoryClasses,
+            requested: $requested,
+        ));
+
+        self::assertTrue(class_exists(ConstructorCounterService::class));
+        self::assertFalse($container->has(ConstructorCounterService::class));
+        self::assertSame(0, ConstructorCounterService::$constructions);
+        self::assertTrue($services->isEmpty());
+        self::assertTrue($factories->isEmpty());
+        self::assertTrue($factoryClasses->isEmpty());
+        self::assertTrue($requested->isEmpty());
+
+        try {
+            $container->get(ConstructorCounterService::class);
+            self::fail('Expected an unregistered class ID to be missing.');
+        } catch (NotFoundExceptionInterface $caught) {
+            self::assertSame(
+                sprintf(
+                    "Service '%s' could not be found registered with the container",
+                    ConstructorCounterService::class,
+                ),
+                $caught->getMessage(),
+            );
+        }
+
+        self::assertSame(0, ConstructorCounterService::$constructions);
+        self::assertTrue($services->isEmpty());
+        self::assertTrue($factories->isEmpty());
+        self::assertTrue($factoryClasses->isEmpty());
+        self::assertTrue($requested->isEmpty());
+
+        try {
+            $container->build(ConstructorCounterService::class);
+            self::fail('Expected an unregistered class ID to have no build recipe.');
+        } catch (NotFoundException $caught) {
+            self::assertSame(
+                sprintf(
+                    "Unable to build service '%s': No valid factory could be found",
+                    ConstructorCounterService::class,
+                ),
+                $caught->getMessage(),
+            );
+        }
+
+        self::assertSame(0, ConstructorCounterService::$constructions);
+        self::assertTrue($services->isEmpty());
+        self::assertTrue($factories->isEmpty());
+        self::assertTrue($factoryClasses->isEmpty());
+        self::assertTrue($requested->isEmpty());
+
+        $container->setFactory(ConstructorCounterService::class, new ObjectFactory());
+
+        self::assertTrue($container->has(ConstructorCounterService::class));
+        self::assertInstanceOf(
+            ConstructorCounterService::class,
+            $container->get(ConstructorCounterService::class),
+        );
+        self::assertSame(1, ConstructorCounterService::$constructions);
+    }
+
+    public function testAliasToUnregisteredFqcnRemainsUnavailableWithoutConstruction(): void
+    {
+        $container = new Container();
+        $container->setAlias('counter-service', ConstructorCounterService::class);
+
+        self::assertFalse($container->has('counter-service'));
+        self::assertSame(0, ConstructorCounterService::$constructions);
+
+        try {
+            $container->get('counter-service');
+            self::fail('Expected an alias to an unregistered class ID to be missing.');
+        } catch (NotFoundExceptionInterface) {
+        }
+
+        try {
+            $container->build('counter-service');
+            self::fail('Expected an alias to an unregistered class ID to have no build recipe.');
+        } catch (NotFoundExceptionInterface) {
+        }
+
+        self::assertSame(0, ConstructorCounterService::$constructions);
+
+        $service = new ConstructorCounterService();
+        $container->set(ConstructorCounterService::class, $service);
+
+        self::assertTrue($container->has('counter-service'));
+        self::assertSame($service, $container->get('counter-service'));
+    }
+
+    public function testRemoveDoesNotRestoreImplicitAvailabilityForClassIdentifier(): void
+    {
+        $container = new Container();
+        $container->setFactoryClass(
+            ExplicitService::class,
+            RecordingServiceFactory::class,
+        );
+
+        self::assertInstanceOf(ExplicitService::class, $container->get(ExplicitService::class));
+
+        $container->remove(ExplicitService::class);
+
+        self::assertFalse($container->has(ExplicitService::class));
+
+        $this->expectException(NotFoundExceptionInterface::class);
+        $container->get(ExplicitService::class);
     }
 
     public function testSetRegistersAnFqcnIdentifier(): void
@@ -123,6 +245,21 @@ final class ExplicitServiceDefinitionTest extends MockeryTestCase
         self::assertSame($shared, $container->get(ExplicitService::class));
         self::assertNotSame($shared, $built);
         self::assertSame(['mode' => 'preview'], $built->options);
+    }
+
+    public function testObjectFactoryClassRemainsAnExplicitConstructionPolicy(): void
+    {
+        $container = new Container();
+        $container->setFactoryClass(ConstructorCounterService::class, ObjectFactory::class);
+
+        $shared = $container->get(ConstructorCounterService::class);
+        $built = $container->build(ConstructorCounterService::class);
+
+        self::assertInstanceOf(ConstructorCounterService::class, $shared);
+        self::assertInstanceOf(ConstructorCounterService::class, $built);
+        self::assertSame($shared, $container->get(ConstructorCounterService::class));
+        self::assertNotSame($shared, $built);
+        self::assertSame(2, ConstructorCounterService::$constructions);
     }
 
     public function testAliasToFactoryClassPreservesExplicitFactoryRecipe(): void
