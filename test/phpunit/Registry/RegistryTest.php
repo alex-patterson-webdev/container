@@ -148,4 +148,29 @@ final class RegistryTest extends MockeryTestCase
 
         $this->assertSame(3, $registry->count());
     }
+
+    /**
+     * @dataProvider nonNullValueProvider
+     */
+    public function testRetainsFalsyAndScalarValues(mixed $value): void
+    {
+        $registry = new Registry();
+
+        $registry->set('value', $value);
+
+        $this->assertTrue($registry->has('value'));
+        $this->assertSame($value, $registry->get('value'));
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function nonNullValueProvider(): iterable
+    {
+        yield 'false' => [false];
+        yield 'zero' => [0];
+        yield 'empty string' => [''];
+        yield 'integer' => [42];
+        yield 'array' => [['key' => 'value']];
+    }
 }

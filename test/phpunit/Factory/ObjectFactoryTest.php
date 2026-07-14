@@ -8,6 +8,7 @@ use Arp\Container\ContainerInterface;
 use Arp\Container\Factory\Exception\ServiceFactoryException;
 use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
+use ArpTest\Container\Fixture\OptionsAwareService;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -85,5 +86,16 @@ final class ObjectFactoryTest extends TestCase
                 \DateTime::class,
             ],
         ];
+    }
+
+    public function testOptionsArePassedAsOneConstructorArgument(): void
+    {
+        $factory = new ObjectFactory();
+        $container = $this->createMock(ContainerInterface::class);
+        $options = ['key' => 'value'];
+
+        $service = $factory($container, OptionsAwareService::class, $options);
+
+        $this->assertSame($options, $service->options);
     }
 }
