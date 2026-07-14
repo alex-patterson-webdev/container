@@ -77,8 +77,6 @@ final class Container implements ContainerInterface
      */
     public function build(string $id, ?array $arguments = null): mixed
     {
-        $registry = $this->registry;
-
         $id = $this->resolveAlias($id);
 
         return $this->createService($id, $arguments, false);
