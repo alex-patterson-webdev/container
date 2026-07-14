@@ -16,7 +16,7 @@ interface ContainerInterface extends \Psr\Container\ContainerInterface
     /**
      * @throws InvalidArgumentException If the provided factory is not string or callable
      */
-    public function setFactory(string $id, $factory): self;
+    public function setFactory(string $id, mixed $factory): self;
 
     public function setFactoryClass(string $id, string $factoryClass, ?string $method = null): self;
 
@@ -28,6 +28,8 @@ interface ContainerInterface extends \Psr\Container\ContainerInterface
     public function remove(string $id): self;
 
     /**
+     * @param array<array-key, mixed>|null $arguments
+     *
      * @throws ContainerException
      * @throws NotFoundException
      */

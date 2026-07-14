@@ -333,6 +333,9 @@ final class ContainerBehaviorTest extends MockeryTestCase
             {
             }
 
+            /**
+             * @param array<array-key, mixed>|null $options
+             */
             public function create(
                 ContainerInterface $container,
                 string $name,

@@ -10,6 +10,8 @@ use Psr\Container\ContainerInterface;
 final class ObjectFactory implements ServiceFactoryInterface
 {
     /**
+     * @param array<array-key, mixed>|null $options
+     *
      * @throws ServiceFactoryException
      */
     public function __invoke(ContainerInterface $container, string $name, ?array $options = null): object
@@ -24,6 +26,27 @@ final class ObjectFactory implements ServiceFactoryInterface
             );
         }
 
-        return (null === $options) ? new $name() : new $name($options);
+        $reflection = new \ReflectionClass($name);
+
+        if (!$reflection->isInstantiable()) {
+            throw new ServiceFactoryException(
+                sprintf(
+                    'Unable to create a new object from requested service \'%s\': The class is not instantiable',
+                    $name,
+                ),
+            );
+        }
+
+        try {
+            return null === $options
+                ? $reflection->newInstance()
+                : $reflection->newInstance($options);
+        } catch (\Throwable $e) {
+            throw new ServiceFactoryException(
+                sprintf('Unable to create a new object from requested service \'%s\'', $name),
+                $e->getCode(),
+                $e,
+            );
+        }
     }
 }

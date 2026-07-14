@@ -442,13 +442,13 @@ final class ContainerTest extends MockeryTestCase
             private \stdClass $fooService;
             private \Closure $barServiceFactory;
 
-            public function __construct($fooService, $barServiceFactory)
+            public function __construct(\stdClass $fooService, \Closure $barServiceFactory)
             {
                 $this->fooService = $fooService;
                 $this->barServiceFactory = $barServiceFactory;
             }
 
-            public function registerServices(Container $container): void
+            public function registerServices(ContainerInterface $container): void
             {
                 $container->set('FooService', $this->fooService);
                 $container->setFactory('BarService', $this->barServiceFactory);
@@ -465,6 +465,9 @@ final class ContainerTest extends MockeryTestCase
         $this->assertInstanceOf(\stdClass::class, $container->get('BarService'));
     }
 
+    /**
+     * @return array<string, array{bool}>
+     */
     public static function getConfigureData(): array
     {
         return [

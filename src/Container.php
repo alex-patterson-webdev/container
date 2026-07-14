@@ -72,6 +72,8 @@ final class Container implements ContainerInterface
     }
 
     /**
+     * @param array<array-key, mixed>|null $arguments
+     *
      * @throws NotFoundException
      * @throws ContainerExceptionInterface
      */
@@ -94,7 +96,7 @@ final class Container implements ContainerInterface
     /**
      * @throws InvalidArgumentException
      */
-    public function setFactory(string $id, $factory): self
+    public function setFactory(string $id, mixed $factory): self
     {
         if (is_string($factory)) {
             return $this->setFactoryClass($id, $factory);
@@ -153,6 +155,8 @@ final class Container implements ContainerInterface
     }
 
     /**
+     * @param array<array-key, mixed>|null $options
+     *
      * @throws ContainerExceptionInterface
      */
     private function invokeFactory(callable $factory, string $id, ?array $options = null): mixed
@@ -169,6 +173,8 @@ final class Container implements ContainerInterface
     }
 
     /**
+     * @param array<array-key, mixed>|null $options
+     *
      * @throws CircularDependencyException
      * @throws NotFoundException
      * @throws ContainerExceptionInterface
@@ -328,8 +334,21 @@ final class Container implements ContainerInterface
 
             if (is_string($factoryClass)) {
                 $factory = $this->resolveFactoryClass($id, $factoryClass, null);
-            } elseif (is_array($factoryClass) && isset($factoryClass[0])) {
-                $factory = $this->resolveFactoryClass($id, $factoryClass[0], $factoryClass[1] ?? null);
+            } elseif (is_array($factoryClass)) {
+                $factoryClassName = $factoryClass[0] ?? null;
+                $methodName = $factoryClass[1] ?? null;
+
+                if (!is_string($factoryClassName) || (null !== $methodName && !is_string($methodName))) {
+                    throw new ContainerException(
+                        sprintf('Factory class definition for service \'%s\' is invalid', $id),
+                    );
+                }
+
+                $factory = $this->resolveFactoryClass($id, $factoryClassName, $methodName);
+            } else {
+                throw new ContainerException(
+                    sprintf('Factory class definition for service \'%s\' is invalid', $id),
+                );
             }
         } elseif (class_exists($id, true)) {
             $factory = $this->createObjectFactory();
@@ -343,6 +362,8 @@ final class Container implements ContainerInterface
     }
 
     /**
+     * @return array{object|string, string}
+     *
      * @throws ContainerExceptionInterface
      */
     private function resolveFactoryClass(string $id, string $factoryClassName, ?string $methodName): array
@@ -366,7 +387,15 @@ final class Container implements ContainerInterface
             $this->setFactory($factoryClassName, $this->createObjectFactory());
         }
 
-        return [$this->get($factoryClassName), $methodName ?? '__invoke'];
+        $factory = $this->get($factoryClassName);
+
+        if (!is_object($factory) && !is_string($factory)) {
+            throw new ContainerException(
+                sprintf('Factory service \'%s\' for service \'%s\' has an invalid type', $factoryClassName, $id),
+            );
+        }
+
+        return [$factory, $methodName ?? '__invoke'];
     }
 
     /**

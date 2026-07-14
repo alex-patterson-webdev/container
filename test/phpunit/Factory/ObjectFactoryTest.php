@@ -8,7 +8,9 @@ use Arp\Container\ContainerInterface;
 use Arp\Container\Factory\Exception\ServiceFactoryException;
 use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
+use ArpTest\Container\Fixture\AbstractService;
 use ArpTest\Container\Fixture\OptionsAwareService;
+use ArpTest\Container\Fixture\ThrowingService;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -60,7 +62,7 @@ final class ObjectFactoryTest extends TestCase
      *
      * @dataProvider getInvokeWillCreateObjectFromServiceNameIfValidClassNameData
      *
-     * @param string $className
+     * @param class-string<object> $className
      *
      * @throws ServiceFactoryException
      */
@@ -74,7 +76,7 @@ final class ObjectFactoryTest extends TestCase
     }
 
     /**
-     * @return array
+     * @return array<int, array{class-string<object>}>
      */
     public static function getInvokeWillCreateObjectFromServiceNameIfValidClassNameData(): array
     {
@@ -96,6 +98,44 @@ final class ObjectFactoryTest extends TestCase
 
         $service = $factory($container, OptionsAwareService::class, $options);
 
+        if (!$service instanceof OptionsAwareService) {
+            self::fail('Expected the options-aware fixture service.');
+        }
+
         $this->assertSame($options, $service->options);
+    }
+
+    public function testNonInstantiableClassThrowsServiceFactoryException(): void
+    {
+        $factory = new ObjectFactory();
+        $container = $this->createMock(ContainerInterface::class);
+
+        $this->expectException(ServiceFactoryException::class);
+        $this->expectExceptionMessage(
+            sprintf(
+                "Unable to create a new object from requested service '%s': The class is not instantiable",
+                AbstractService::class,
+            ),
+        );
+
+        $factory($container, AbstractService::class);
+    }
+
+    public function testConstructorFailureIsWrappedAndPreserved(): void
+    {
+        $factory = new ObjectFactory();
+        $container = $this->createMock(ContainerInterface::class);
+
+        try {
+            $factory($container, ThrowingService::class);
+            self::fail('Expected object construction to fail.');
+        } catch (ServiceFactoryException $caught) {
+            self::assertSame(456, $caught->getCode());
+            self::assertInstanceOf(\RuntimeException::class, $caught->getPrevious());
+            self::assertSame(
+                sprintf("Unable to create a new object from requested service '%s'", ThrowingService::class),
+                $caught->getMessage(),
+            );
+        }
     }
 }

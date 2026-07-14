@@ -96,17 +96,26 @@ final class ConfigServiceProviderTest extends MockeryTestCase
     /**
      * @dataProvider getRegisterServicesWithFactoriesAndServicesData
      *
+     * @param array<string, mixed> $config
+     *
      * @throws ServiceProviderException
      */
     public function testRegisterServicesWithFactoriesAndServices(array $config): void
     {
         $serviceProvider = new ConfigServiceProvider($config);
 
-        foreach ($config['services'] ?? [] as $id => $factory) {
+        $services = $config['services'] ?? [];
+        $factories = $config['factories'] ?? [];
+
+        if (!is_array($services) || !is_array($factories)) {
+            self::fail('The test provider must supply array configuration sections.');
+        }
+
+        foreach ($services as $id => $factory) {
             $this->container->expects('set')->with($id, $factory);
         }
 
-        foreach ($config['factories'] ?? [] as $id => $factory) {
+        foreach ($factories as $id => $factory) {
             if (is_callable($factory)) {
                 $this->container->expects('setFactory')->with($id, $factory);
                 continue;
@@ -132,6 +141,9 @@ final class ConfigServiceProviderTest extends MockeryTestCase
         $serviceProvider->registerServices($this->container);
     }
 
+    /**
+     * @return array<int, array{array<string, mixed>}>
+     */
     public static function getRegisterServicesWithFactoriesAndServicesData(): array
     {
         return [
@@ -223,5 +235,119 @@ final class ConfigServiceProviderTest extends MockeryTestCase
 
         // We provide an adapter mock that doesn't implement FactoryClassAwareInterface
         (new ConfigServiceProvider($config))->registerServices($this->container);
+    }
+
+    /**
+     * @dataProvider invalidSectionProvider
+     */
+    public function testInvalidSectionTypeThrowsServiceProviderException(string $section, mixed $value): void
+    {
+        $this->expectException(ServiceProviderException::class);
+        $this->expectExceptionMessage(sprintf("The '%s' configuration must be an array", $section));
+
+        (new ConfigServiceProvider([$section => $value]))->registerServices($this->container);
+    }
+
+    /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function invalidSectionProvider(): iterable
+    {
+        yield 'services string' => [ConfigServiceProvider::SERVICES, 'invalid'];
+        yield 'factories integer' => [ConfigServiceProvider::FACTORIES, 123];
+        yield 'aliases object' => [ConfigServiceProvider::ALIASES, new \stdClass()];
+    }
+
+    /**
+     * @dataProvider invalidIdentifierProvider
+     *
+     * @param array<string, mixed> $config
+     */
+    public function testInvalidIdentifierThrowsServiceProviderException(array $config, string $message): void
+    {
+        $this->expectException(ServiceProviderException::class);
+        $this->expectExceptionMessage($message);
+
+        (new ConfigServiceProvider($config))->registerServices($this->container);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>, string}>
+     */
+    public static function invalidIdentifierProvider(): iterable
+    {
+        yield 'numeric service identifier' => [
+            [ConfigServiceProvider::SERVICES => [0 => 'value']],
+            "Invalid service identifier in 'services': expected string, int provided",
+        ];
+        yield 'numeric factory identifier' => [
+            [ConfigServiceProvider::FACTORIES => [0 => static fn (): null => null]],
+            "Invalid service identifier in 'factories': expected string, int provided",
+        ];
+        yield 'numeric alias identifier' => [
+            [ConfigServiceProvider::ALIASES => [0 => 'service']],
+            "Invalid alias identifier in 'aliases': expected string, int provided",
+        ];
+        yield 'non-string alias target' => [
+            [ConfigServiceProvider::ALIASES => ['alias' => 123]],
+            "Invalid service identifier in 'aliases': expected string, int provided",
+        ];
+    }
+
+    /**
+     * @dataProvider invalidFactoryProvider
+     */
+    public function testInvalidFactoryDefinitionThrowsServiceProviderException(mixed $factory): void
+    {
+        $this->expectException(ServiceProviderException::class);
+        $this->expectExceptionMessage("Failed to register service 'service': The factory provided is not callable");
+
+        (new ConfigServiceProvider([
+            ConfigServiceProvider::FACTORIES => ['service' => $factory],
+        ]))->registerServices($this->container);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function invalidFactoryProvider(): iterable
+    {
+        yield 'integer' => [123];
+        yield 'object' => [new \stdClass()];
+        yield 'invalid array first element' => [[123, '__invoke']];
+    }
+
+    public function testInvalidFactoryMethodThrowsServiceProviderException(): void
+    {
+        $this->expectException(ServiceProviderException::class);
+        $this->expectExceptionMessage(
+            "Failed to register service 'service': The factory method must be a string",
+        );
+
+        (new ConfigServiceProvider([
+            ConfigServiceProvider::FACTORIES => ['service' => [\stdClass::class, 123]],
+        ]))->registerServices($this->container);
+    }
+
+    public function testServiceRegistrationContainerFailureIsWrapped(): void
+    {
+        $previous = new ContainerException('Container rejected service', 789);
+        $this->container->expects('set')
+            ->with('service', 'value')
+            ->andThrow($previous);
+
+        try {
+            (new ConfigServiceProvider([
+                ConfigServiceProvider::SERVICES => ['service' => 'value'],
+            ]))->registerServices($this->container);
+            self::fail('Expected service registration to fail.');
+        } catch (ServiceProviderException $caught) {
+            self::assertSame(789, $caught->getCode());
+            self::assertSame($previous, $caught->getPrevious());
+            self::assertSame(
+                "Failed to register service 'service': Container rejected service",
+                $caught->getMessage(),
+            );
+        }
     }
 }

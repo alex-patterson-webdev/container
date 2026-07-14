@@ -8,6 +8,9 @@ use Traversable;
 
 final class Registry implements RegistryInterface
 {
+    /**
+     * @var array<string, mixed>
+     */
     private array $registry = [];
 
     public function keys(): array
@@ -50,6 +53,9 @@ final class Registry implements RegistryInterface
         return empty($this->registry);
     }
 
+    /**
+     * @return Traversable<string, mixed>
+     */
     public function getIterator(): Traversable
     {
         return new \ArrayIterator($this->registry);
