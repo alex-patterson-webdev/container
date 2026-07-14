@@ -1,0 +1,8 @@
+.git/
+.idea/
+.vscode/
+vendor/
+node_modules/
+.phpunit.cache/
+test/cache/
+test/coverage/

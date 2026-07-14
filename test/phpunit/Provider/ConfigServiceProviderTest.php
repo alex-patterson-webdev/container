@@ -160,7 +160,7 @@ final class ConfigServiceProviderTest extends MockeryTestCase
                 [
                     'factories' => [
                         'FooService' => [
-                            new class {
+                            new class () {
                                 public function create(): \stdClass
                                 {
                                     return new \stdClass();

@@ -1,0 +1,14 @@
+services:
+  php-cli:
+    build:
+      context: .
+      dockerfile: docker/php-cli/Dockerfile
+      args:
+        PHP_CLI_UID: "${PHP_CLI_UID:-1000}"
+        PHP_CLI_GID: "${PHP_CLI_GID:-1000}"
+    working_dir: /workspace
+    volumes:
+      - ./:/workspace
+    environment:
+      COMPOSER_CACHE_DIR: /tmp/composer-cache
+      COMPOSER_HOME: /tmp/composer-home

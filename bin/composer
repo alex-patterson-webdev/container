@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+set -eu
+
+PROJECT_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+
+export PHP_CLI_UID="${PHP_CLI_UID:-$(id -u)}"
+export PHP_CLI_GID="${PHP_CLI_GID:-$(id -g)}"
+
+exec docker compose -f "$PROJECT_ROOT/docker-compose.yml" run --rm --build php-cli composer "$@"

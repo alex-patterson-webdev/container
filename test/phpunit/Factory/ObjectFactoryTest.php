@@ -8,7 +8,6 @@ use Arp\Container\ContainerInterface;
 use Arp\Container\Factory\Exception\ServiceFactoryException;
 use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
-use PHPUnit\Framework\MockObject\MockObject;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -41,7 +40,6 @@ final class ObjectFactoryTest extends TestCase
 
         $name = 'Foo'; // non-existing class name
 
-        /** @var ContainerInterface|MockObject $container */
         $container = $this->createMock(ContainerInterface::class);
 
         $this->expectException(ServiceFactoryException::class);
@@ -69,7 +67,6 @@ final class ObjectFactoryTest extends TestCase
     {
         $factory = new ObjectFactory();
 
-        /** @var ContainerInterface|MockObject $container */
         $container = $this->createMock(ContainerInterface::class);
 
         $this->assertInstanceOf($className, $factory($container, $className));
@@ -78,7 +75,7 @@ final class ObjectFactoryTest extends TestCase
     /**
      * @return array
      */
-    public function getInvokeWillCreateObjectFromServiceNameIfValidClassNameData(): array
+    public static function getInvokeWillCreateObjectFromServiceNameIfValidClassNameData(): array
     {
         return [
             [
@@ -86,7 +83,7 @@ final class ObjectFactoryTest extends TestCase
             ],
             [
                 \DateTime::class,
-            ]
+            ],
         ];
     }
 }

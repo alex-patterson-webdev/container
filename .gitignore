@@ -1,9 +1,13 @@
+/vendor/
 .idea/
-vendor/
+.vscode/
+.DS_Store
 composer.phar
 .phpunit.result.cache
-coverage.xml
+.phpunit.cache/
 .php_cs.cache
+.php-cs-fixer.cache
+coverage.xml
 clover.xml
 test/cache/
 test/coverage/
