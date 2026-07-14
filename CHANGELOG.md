@@ -1,0 +1,64 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## Unreleased
+
+### Added
+
+- Add repository-local PHP 8.4 CLI Docker tooling and `bin/php`, `bin/composer`, and `bin/qa` wrappers.
+- Add strict Composer QA scripts, PHPUnit bootstrap/configuration, PHPStan level 9 with Mockery integration, PHP CS
+  Fixer, and PHP_CodeSniffer checks.
+- Add comprehensive tests for stored values, factories, object construction, build options, aliases, mutation,
+  exceptions, providers, registries, and resolution cleanup.
+- Add chained aliases and deterministic circular-alias detection.
+- Add `ContainerInterface::remove()` for idempotent removal of all definitions for an ID.
+- Add complete standalone component-library usage, API, development, and migration documentation.
+
+### Changed
+
+- Require PHP 8.4 or newer and set Composer's platform PHP to 8.4.0.
+- Update the locked development dependency set, including PHPUnit 10.5.64, PHPStan 2.2.5, PHP CS Fixer 3.95.13,
+  PHPStan Mockery 2.0.0, and PHP_CodeSniffer 3.13.5.
+- Keep `psr/container` 2.0.2 as the only direct runtime package dependency.
+- Remove the unnecessary development minimum-stability settings and private Composer repository declaration.
+- Make `has()` report implicitly resolvable class IDs as available, consistently with `get()`.
+- Use last-explicit-definition-wins behaviour across stored values, factories, factory classes, and aliases.
+- Change `ServiceProviderInterface::registerServices()` to accept `ContainerInterface` rather than final `Container`.
+- Declare `mixed` as the `ServiceFactoryInterface::__invoke()` return type and document factory option shapes.
+- Validate `ConfigServiceProvider` sections, string identifiers, callable factories, and factory method tuples.
+- Use safe outer messages for wrapped factory and provider failures while preserving the previous exception.
+
+### Fixed
+
+- Preserve registered `null` values and cache `null` factory results as valid services.
+- Always clear active resolution state after factory success, failure, missing dependencies, or circular dependencies.
+- Detect circular dependencies through `build()` and indirect factory-class resolution.
+- Report a missing factory dependency as construction failure for the requested service rather than as requested-service
+  absence.
+- Correct reversed service and factory-class names in missing factory-class errors.
+- Prevent alias recursion, follow aliases in `has()`, and report removed alias targets as unavailable.
+- Ensure replacing a cached factory definition invalidates the cached result while retaining factories behind internal
+  shared caches for later `build()` calls.
+- Reject non-instantiable object-factory targets and wrap constructor failures as `ServiceFactoryException` with the
+  original cause.
+- Normalize all service-provider failures to `ContainerException` with preserved causes.
+- Remove the default test suite's dependency on a coverage driver and update deprecated PHPUnit data providers.
+
+### Security
+
+- Update PHPUnit beyond the version affected by CVE-2026-24765.
+- Stop copying arbitrary underlying factory and provider exception messages into public wrapper messages.
+
+### Migration
+
+- Consumers must run PHP 8.4 or newer.
+- Providers implementing this package's `ServiceProviderInterface` must accept `ContainerInterface`.
+- Factory implementations must declare a return type compatible with `mixed`.
+- Consumers relying on `has(FQCN)` returning `false` before first resolution must update that assumption.
+- Consumers declaring conflicting service/factory/alias definitions for one ID must account for deterministic
+  last-definition-wins replacement.
+- Invalid provider configuration that was previously ignored or leaked a `TypeError` now raises
+  `ServiceProviderException`.
+- Diagnostic code that relied on wrapped exception message text should inspect the preserved previous exception in a
+  trusted context.
