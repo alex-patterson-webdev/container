@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.1] - 2026-07-29
+
+### Added
+
+- Add a PHP 8.4 GitLab CI job that installs locked dependencies and runs the package QA suite.
+
+### Removed
+
+- Remove the unused Scrutinizer configuration.
+- Remove the unsupported Xdebug coverage Composer script from the package tooling.
+
 ## [1.0.0] - 2026-07-14
 
 ### Added

@@ -1,0 +1,40 @@
+image: php:8.4-cli
+
+stages:
+  - qa
+
+variables:
+  COMPOSER_ALLOW_SUPERUSER: "1"
+  COMPOSER_CACHE_DIR: "$CI_PROJECT_DIR/.composer-cache"
+
+cache:
+  key:
+    files:
+      - composer.lock
+  paths:
+    - .composer-cache/
+
+before_script:
+  - apt-get update
+  - apt-get install -y --no-install-recommends git unzip zip curl ca-certificates
+  - curl -sS https://getcomposer.org/installer -o composer-setup.php
+  - php composer-setup.php --install-dir=/usr/local/bin --filename=composer
+  - rm composer-setup.php
+  - php -v
+  - composer --version
+
+component:qa:
+  stage: qa
+  tags:
+    - component
+    - php84
+    - docker
+  interruptible: true
+  script:
+    - composer validate --strict
+    - composer install --prefer-dist --no-interaction --no-progress
+    - composer qa
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$CI_COMMIT_TAG =~ /^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/'

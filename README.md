@@ -465,6 +465,9 @@ bin/composer qa
 `bin/composer qa` runs strict Composer validation, platform checks, PHPUnit, PHPStan level 9, PHP_CodeSniffer, PHP CS
 Fixer dry-run, Composer audit, and `git diff --check`. Apply intentional formatting fixes with `bin/composer cs-fix`.
 
+GitLab CI runs the same Composer QA entry point in a PHP 8.4 job container. The repository-local Docker wrappers remain
+the supported development and local validation workflow.
+
 ## Compatibility and Migration
 
 PHP 8.4 is the minimum supported version. Consumers upgrading from the former implicit-class behavior must explicitly

@@ -63,11 +63,7 @@
             "@diff-check"
         ],
         "security-audit": "composer audit --locked",
-        "test": "php vendor/bin/phpunit --no-coverage",
-        "test-coverage": [
-            "@putenv XDEBUG_MODE=coverage",
-            "php vendor/bin/phpunit --coverage-clover=test/coverage/clover.xml"
-        ]
+        "test": "php vendor/bin/phpunit --no-coverage"
     },
     "config": {
         "optimize-autoloader": true,
