@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Add a GitHub Actions workflow that runs the QA suite on PHP 8.4 and 8.5.
 - Add a security policy.
+- Add a documentation site in `docs/`, and a test that runs every PHP example in it and in the README.
 
 ### Changed
 
@@ -17,6 +18,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Correct README examples that did not work as written. Detailed documentation moves from the README to `docs/`.
 - Preserve exceptions that have a non-integer code, such as `PDOException` with an SQLSTATE, when a factory, constructor
   or provider fails. The container previously threw a `TypeError`. The wrapping exception now has the code `0`, and the
   original exception is available through `getPrevious()`.

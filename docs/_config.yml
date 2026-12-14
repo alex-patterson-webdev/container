@@ -1,0 +1,11 @@
+title: ARP Container
+description: A lightweight PSR-11 dependency injection container for PHP
+remote_theme: just-the-docs/just-the-docs@v0.12.0
+url: https://alex-patterson-webdev.github.io
+baseurl: /container
+
+aux_links:
+  GitHub:
+    - https://github.com/alex-patterson-webdev/container
+  Packagist:
+    - https://packagist.org/packages/alex-patterson-webdev/container

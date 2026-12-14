@@ -29,6 +29,8 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           coverage: none
+          # The tests run the documentation examples, which use assert().
+          ini-values: zend.assertions=1
           tools: composer:v2
 
       - name: Install dependencies
