@@ -219,9 +219,11 @@ final class Container implements ContainerInterface
 
     private function createFactoryException(string $id, \Throwable $previous): ContainerException
     {
+        $code = $previous->getCode();
+
         return new ContainerException(
             sprintf('The service \'%s\' could not be created', $id),
-            $previous->getCode(),
+            is_int($code) ? $code : 0,
             $previous,
         );
     }
@@ -401,12 +403,14 @@ final class Container implements ContainerInterface
         try {
             $serviceProvider->registerServices($this);
         } catch (\Throwable $e) {
+            $code = $e->getCode();
+
             throw new ContainerException(
                 sprintf(
                     'Failed to register services using provider \'%s\'',
                     get_class($serviceProvider),
                 ),
-                $e->getCode(),
+                is_int($code) ? $code : 0,
                 $e,
             );
         }

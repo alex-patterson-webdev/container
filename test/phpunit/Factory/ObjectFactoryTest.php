@@ -10,6 +10,8 @@ use Arp\Container\Factory\ObjectFactory;
 use Arp\Container\Factory\ServiceFactoryInterface;
 use ArpTest\Container\Fixture\AbstractService;
 use ArpTest\Container\Fixture\OptionsAwareService;
+use ArpTest\Container\Fixture\StringCodeException;
+use ArpTest\Container\Fixture\StringCodeThrowingService;
 use ArpTest\Container\Fixture\ThrowingService;
 use PHPUnit\Framework\TestCase;
 
@@ -136,6 +138,20 @@ final class ObjectFactoryTest extends TestCase
                 sprintf("Unable to create a new object from requested service '%s'", ThrowingService::class),
                 $caught->getMessage(),
             );
+        }
+    }
+
+    public function testConstructorFailureWithStringCodeIsWrappedAndPreserved(): void
+    {
+        $factory = new ObjectFactory();
+        $container = $this->createMock(ContainerInterface::class);
+
+        try {
+            $factory($container, StringCodeThrowingService::class);
+            self::fail('Expected object construction to fail.');
+        } catch (ServiceFactoryException $caught) {
+            self::assertSame(0, $caught->getCode());
+            self::assertInstanceOf(StringCodeException::class, $caught->getPrevious());
         }
     }
 }

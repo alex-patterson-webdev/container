@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+
+- Preserve exceptions that have a non-integer code, such as `PDOException` with an SQLSTATE, when a factory, constructor
+  or provider fails. The container previously threw a `TypeError`. The wrapping exception now has the code `0`, and the
+  original exception is available through `getPrevious()`.
+
 ## [1.0.1] - 2026-07-29
 
 ### Added

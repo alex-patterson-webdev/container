@@ -9,6 +9,8 @@ use Arp\Container\ContainerInterface;
 use Arp\Container\Exception\CircularDependencyException;
 use Arp\Container\Exception\ContainerException;
 use Arp\Container\Factory\ServiceFactoryInterface;
+use Arp\Container\Provider\ServiceProviderInterface;
+use ArpTest\Container\Fixture\StringCodeException;
 use Mockery\Adapter\Phpunit\MockeryTestCase;
 use Psr\Container\ContainerExceptionInterface;
 use Psr\Container\NotFoundExceptionInterface;
@@ -185,6 +187,62 @@ final class ContainerBehaviorTest extends MockeryTestCase
                 "The service 'service' could not be created",
                 $caught->getMessage(),
             );
+        }
+    }
+
+    /**
+     * @dataProvider resolutionMethodProvider
+     */
+    public function testFactoryExceptionWithStringCodeIsWrappedWithPreviousException(string $method): void
+    {
+        $container = new Container();
+        $previous = new StringCodeException();
+        $container->setFactory(
+            'service',
+            static function () use ($previous): never {
+                throw $previous;
+            },
+        );
+
+        try {
+            'build' === $method ? $container->build('service') : $container->get('service');
+            self::fail('Expected a container exception to be thrown.');
+        } catch (ContainerException $caught) {
+            self::assertSame(0, $caught->getCode());
+            self::assertSame($previous, $caught->getPrevious());
+            self::assertSame(
+                "The service 'service' could not be created",
+                $caught->getMessage(),
+            );
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function resolutionMethodProvider(): iterable
+    {
+        yield 'get' => ['get'];
+        yield 'build' => ['build'];
+    }
+
+    public function testProviderExceptionWithStringCodeIsWrappedWithPreviousException(): void
+    {
+        $container = new Container();
+        $previous = new StringCodeException();
+        $provider = \Mockery::mock(ServiceProviderInterface::class);
+
+        $provider->expects('registerServices')
+            ->once()
+            ->with($container)
+            ->andThrow($previous);
+
+        try {
+            $container->configure($provider);
+            self::fail('Expected a container exception to be thrown.');
+        } catch (ContainerException $caught) {
+            self::assertSame(0, $caught->getCode());
+            self::assertSame($previous, $caught->getPrevious());
         }
     }
 
