@@ -42,9 +42,11 @@ final class ObjectFactory implements ServiceFactoryInterface
                 ? $reflection->newInstance()
                 : $reflection->newInstance($options);
         } catch (\Throwable $e) {
+            $code = $e->getCode();
+
             throw new ServiceFactoryException(
                 sprintf('Unable to create a new object from requested service \'%s\'', $name),
-                $e->getCode(),
+                is_int($code) ? $code : 0,
                 $e,
             );
         }
