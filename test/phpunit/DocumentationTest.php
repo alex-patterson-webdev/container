@@ -25,7 +25,11 @@ final class DocumentationTest extends TestCase
      */
     public function testExamplesWorkAsWritten(string $page): void
     {
-        self::assertSame('1', ini_get('zend.assertions'), 'The examples use assert(), which is disabled.');
+        self::assertSame(
+            '1',
+            ini_get('zend.assertions'),
+            'The examples use assert(). Set zend.assertions=1 in php.ini to run them.',
+        );
 
         try {
             self::runCode(self::findCode($page));
