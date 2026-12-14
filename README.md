@@ -5,8 +5,8 @@
 
 A lightweight [PSR-11](https://www.php-fig.org/psr/psr-11/) dependency injection container for PHP 8.4 and newer.
 
-Services are created by factories: plain PHP that is easy to read, test and debug. There is no magic, so you can always
-see how a service is made.
+It is explicit by design. Services are created by factories: plain PHP that is easy to read, test and debug, in projects
+of any size. There is no magic, so you can always see how a service is made.
 
 **[Read the documentation](https://alex-patterson-webdev.github.io/container/)**
 

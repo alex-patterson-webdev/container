@@ -22,16 +22,19 @@ $container->setFactory(
 assert('Hello, world' === $container->get('message'));
 ```
 
-## Plain PHP, no magic
+## Explicit by design
 
-Each service is created by a factory: ordinary PHP that you write, read and test like the rest of your code.
+Each service is created by a factory: plain PHP that you write, read and test like the rest of your code. There is no
+magic to learn or work around.
 
 - **Easy to follow.** To see how a service is made, open its factory. You can search for it, set a breakpoint in it and
   step through it.
-- **Easy to test.** A factory is a function or a small class. A test can
-  [call it directly](factories.md#test-a-factory) and check what it returns.
+- **Easy to test.** A factory is a function or a class. A test can [call it directly](factories.md#test-a-factory) and
+  check what it returns.
 - **Predictable.** A service is available because you registered it, and it is made exactly as its factory says.
-- **Small.** There is one dependency, `psr/container`, and nothing to compile or generate.
+- **Ready to grow.** Services are created only when they are needed, and [providers](configuration.md) keep them in
+  organised groups, whether you have ten or a thousand.
+- **Lightweight.** There is one dependency, `psr/container`, and nothing to compile or generate.
 
 You connect your services yourself, rather than having the container work it out from constructor types (autowiring).
 That takes a few more lines, and in return the whole setup is there for you to read.
