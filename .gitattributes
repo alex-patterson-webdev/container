@@ -13,6 +13,7 @@
 /composer.lock          export-ignore
 /docker                 export-ignore
 /docker-compose.yml     export-ignore
+/docs                   export-ignore
 /phpcs.xml              export-ignore
 /phpstan.neon.dist      export-ignore
 /phpunit.xml.dist       export-ignore
