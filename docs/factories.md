@@ -83,6 +83,26 @@ assert(2 === $container->get('http.search')->timeout);
 
 The class name is checked when the service is created, not when you register it.
 
+### Test a factory
+
+A factory class is an ordinary object, so a test can create it and call it. Give it a container with only the services it
+needs:
+
+```php
+$testContainer = new Container();
+$testContainer->set('http.clients', [
+    'http.test' => ['uri' => 'https://test.example.com', 'timeout' => 5],
+]);
+
+$factory = new HttpClientFactory();
+$client = $factory($testContainer, 'http.test');
+
+assert('https://test.example.com' === $client->baseUri);
+assert(5 === $client->timeout);
+```
+
+In PHPUnit, use `assertSame()` in place of `assert()`.
+
 ### Use another method
 
 The interface is optional. Give a method name to call that method instead of `__invoke()`:

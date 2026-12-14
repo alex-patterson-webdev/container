@@ -22,13 +22,19 @@ $container->setFactory(
 assert('Hello, world' === $container->get('message'));
 ```
 
-## Is it right for your project?
+## Plain PHP, no magic
 
-**There is no autowiring.** The container never reads constructor types or guesses how to create a class. Every service
-is registered by you, so you can always find the code that creates it.
+Each service is created by a factory: ordinary PHP that you write, read and test like the rest of your code.
 
-It suits libraries, small applications and frameworks that prefer explicit factories. If you want services to be
-discovered and connected automatically, choose a container with autowiring.
+- **Easy to follow.** To see how a service is made, open its factory. You can search for it, set a breakpoint in it and
+  step through it.
+- **Easy to test.** A factory is a function or a small class. A test can
+  [call it directly](factories.md#test-a-factory) and check what it returns.
+- **Predictable.** A service is available because you registered it, and it is made exactly as its factory says.
+- **Small.** There is one dependency, `psr/container`, and nothing to compile or generate.
+
+You connect your services yourself, rather than having the container work it out from constructor types (autowiring).
+That takes a few more lines, and in return the whole setup is there for you to read.
 
 ## Guide
 

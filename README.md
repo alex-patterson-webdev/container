@@ -3,8 +3,10 @@
 [![QA](https://github.com/alex-patterson-webdev/container/actions/workflows/qa.yml/badge.svg)](https://github.com/alex-patterson-webdev/container/actions/workflows/qa.yml)
 [![Latest version](https://img.shields.io/packagist/v/alex-patterson-webdev/container)](https://packagist.org/packages/alex-patterson-webdev/container)
 
-A lightweight [PSR-11](https://www.php-fig.org/psr/psr-11/) dependency injection container for PHP 8.4 and newer. You
-tell it how each service is made, and it creates the service when it is first needed. There is no autowiring.
+A lightweight [PSR-11](https://www.php-fig.org/psr/psr-11/) dependency injection container for PHP 8.4 and newer.
+
+Services are created by factories: plain PHP that is easy to read, test and debug. There is no magic, so you can always
+see how a service is made.
 
 **[Read the documentation](https://alex-patterson-webdev.github.io/container/)**
 
