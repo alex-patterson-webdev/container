@@ -176,8 +176,12 @@ final class ExplicitServiceDefinitionTest extends MockeryTestCase
         $container->setFactory(ExplicitService::class, $factory);
 
         self::assertTrue($container->has(ExplicitService::class));
-        self::assertSame($shared, $container->get(ExplicitService::class));
-        self::assertSame($shared, $container->get(ExplicitService::class));
+
+        $first = $container->get(ExplicitService::class);
+        $second = $container->get(ExplicitService::class);
+
+        self::assertSame($shared, $first);
+        self::assertSame($shared, $second);
         self::assertSame($firstBuild, $container->build(ExplicitService::class, $options));
         self::assertSame($secondBuild, $container->build(ExplicitService::class, $options));
     }

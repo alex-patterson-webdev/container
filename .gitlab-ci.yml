@@ -26,9 +26,8 @@ before_script:
 component:qa:
   stage: qa
   tags:
-    - component
-    - php84
-    - docker
+    - arp-php84
+    - composer
   interruptible: true
   script:
     - composer validate --strict
