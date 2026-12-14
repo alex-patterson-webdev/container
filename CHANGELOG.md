@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Select development tools for PHP 8.4.1, the first stable PHP 8.4 release. The package still supports `>=8.4`.
+
 ### Fixed
 
 - Preserve exceptions that have a non-integer code, such as `PDOException` with an SQLSTATE, when a factory, constructor
@@ -13,7 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Security
 
-- Update the locked development tools, including PHP_CodeSniffer 3.13.6 (CVE-2026-67434) and Symfony Filesystem 7.4.26
+- Update the locked development tools, including PHP_CodeSniffer 3.13.6 (CVE-2026-67434) and Symfony Filesystem 8.2.1
   (CVE-2026-135803). Runtime dependencies are unchanged.
 
 ## [1.0.1] - 2026-07-29
