@@ -1,0 +1,19 @@
+* text=auto eol=lf
+
+# Development files that are not needed in the installed Composer package.
+/.dockerignore          export-ignore
+/.gitattributes         export-ignore
+/.github                export-ignore
+/.gitignore             export-ignore
+/.gitlab-ci.yml         export-ignore
+/.php-cs-fixer.dist.php export-ignore
+/AGENTS.md              export-ignore
+/SECURITY.md            export-ignore
+/bin                    export-ignore
+/composer.lock          export-ignore
+/docker                 export-ignore
+/docker-compose.yml     export-ignore
+/phpcs.xml              export-ignore
+/phpstan.neon.dist      export-ignore
+/phpunit.xml.dist       export-ignore
+/test                   export-ignore
