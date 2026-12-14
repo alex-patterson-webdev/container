@@ -4,11 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Select development tools for PHP 8.4.1, the first stable PHP 8.4 release. The package still supports `>=8.4`.
+
 ### Fixed
 
 - Preserve exceptions that have a non-integer code, such as `PDOException` with an SQLSTATE, when a factory, constructor
   or provider fails. The container previously threw a `TypeError`. The wrapping exception now has the code `0`, and the
   original exception is available through `getPrevious()`.
+- Use the runner tags that the GitLab CI job needs to run.
+
+### Security
+
+- Update the locked development tools, including PHP_CodeSniffer 3.13.6 (CVE-2026-67434) and Symfony Filesystem 8.2.1
+  (CVE-2026-135803). Runtime dependencies are unchanged.
 
 ## [1.0.1] - 2026-07-29
 

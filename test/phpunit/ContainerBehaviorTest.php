@@ -90,8 +90,12 @@ final class ContainerBehaviorTest extends MockeryTestCase
         $container->setFactory('service', $factory);
 
         self::assertTrue($container->has('service'));
-        self::assertSame($service, $container->get('service'));
-        self::assertSame($service, $container->get('service'));
+
+        $first = $container->get('service');
+        $second = $container->get('service');
+
+        self::assertSame($service, $first);
+        self::assertSame($service, $second);
     }
 
     public function testBuildPassesOptionsAndDoesNotShareFactoryResults(): void
@@ -122,8 +126,11 @@ final class ContainerBehaviorTest extends MockeryTestCase
         $container = new Container();
         $container->setFactory('value', static fn (): mixed => $value);
 
-        self::assertSame($value, $container->get('value'));
-        self::assertSame($value, $container->get('value'));
+        $first = $container->get('value');
+        $second = $container->get('value');
+
+        self::assertSame($value, $first);
+        self::assertSame($value, $second);
     }
 
     public function testFactoryMayReturnNull(): void
