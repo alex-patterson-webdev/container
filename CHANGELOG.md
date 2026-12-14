@@ -4,7 +4,14 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Add a GitHub Actions workflow that runs the QA suite on PHP 8.4 and 8.5.
+- Add a security policy.
+
 ### Changed
+
+- Exclude development files, including tests and tool configuration, from the installed Composer package.
 
 - Select development tools for PHP 8.4.1, the first stable PHP 8.4 release. The package still supports `>=8.4`.
 

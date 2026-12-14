@@ -1,7 +1,8 @@
 # ARP Container
 
-`alex-patterson-webdev/container` is a lightweight PHP 8.4 PSR-11 container with explicit service registration,
-first-class factories, configuration-friendly factory classes, aliases, and predictable shared or fresh construction.
+`alex-patterson-webdev/container` is a lightweight PSR-11 container for PHP 8.4 and newer, with explicit service
+registration, first-class factories, configuration-friendly factory classes, aliases, and predictable shared or fresh
+construction.
 It works as a standalone component and as the service container for configuration-driven ARP applications.
 
 Services are registered explicitly. A loadable class name is a useful service ID, but it is not automatically treated
@@ -465,8 +466,11 @@ bin/composer qa
 `bin/composer qa` runs strict Composer validation, platform checks, PHPUnit, PHPStan level 9, PHP_CodeSniffer, PHP CS
 Fixer dry-run, Composer audit, and `git diff --check`. Apply intentional formatting fixes with `bin/composer cs-fix`.
 
-GitLab CI runs the same Composer QA entry point in a PHP 8.4 job container. The repository-local Docker wrappers remain
-the supported development and local validation workflow.
+The same QA command runs in CI. The wrappers build their image from `php:8.4-cli`; run `docker pull php:8.4-cli` to use
+the latest PHP 8.4 release.
+
+Please report security problems privately, as described in the
+[security policy](https://github.com/alex-patterson-webdev/container/blob/master/SECURITY.md).
 
 ## Compatibility and Migration
 
@@ -474,7 +478,7 @@ PHP 8.4 is the minimum supported version. Consumers upgrading from the former im
 register class IDs with `set()`, `setFactory()`, `setFactoryClass()`, or an equivalent provider definition. Explicit
 `ObjectFactory` registration is available for deliberately simple construction.
 
-See [CHANGELOG.md](CHANGELOG.md) for the complete Unreleased compatibility and migration notes.
+See [CHANGELOG.md](CHANGELOG.md) for the complete compatibility and migration notes.
 
 ## License
 
