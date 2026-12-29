@@ -150,5 +150,8 @@ try {
 }
 ```
 
+With `StrictConfigServiceProvider`, the message of the previous exception lists the mistakes. See
+[Refuse a configuration with mistakes](configuration.md#refuse-a-configuration-with-mistakes).
+
 If you call `registerServices()` on the provider yourself, you receive the `ServiceProviderException` directly. It does
 not implement the PSR-11 interfaces.

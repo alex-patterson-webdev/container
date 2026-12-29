@@ -43,6 +43,15 @@ These methods return the container. Each one replaces any earlier definition of 
 | --- | --- |
 | `configure(ServiceProviderInterface $serviceProvider): void` | Let a provider register its services |
 
+## Register an array
+
+Both providers are in the `Arp\Container\Provider` namespace, and take the array in their constructor.
+
+| Class | Purpose |
+| --- | --- |
+| `ConfigServiceProvider` | [Register the array](configuration.md#use-an-array) |
+| `StrictConfigServiceProvider` | [Register it only when it has no mistakes](configuration.md#refuse-a-configuration-with-mistakes) |
+
 ## Check a configuration
 
 `Arp\Container\Provider\ServiceDefinitionValidator` finds mistakes in the array for `ConfigServiceProvider`. See

@@ -84,11 +84,51 @@ assert($container->has('mailer'));
 
 With those two lines the other way round, the container throws an exception because `mailer.default` does not exist yet.
 
-## Check a configuration
+## Refuse a configuration with mistakes
 
 `ConfigServiceProvider` stops at the first problem, and ignores some mistakes, such as a misspelled section name.
-`ServiceDefinitionValidator` finds all of them, without registering or creating a service. Use it in a test or a build
-step, or before you apply a configuration:
+`StrictConfigServiceProvider` takes the same array, but checks all of it first. If there are mistakes, it lists all of
+them and registers nothing:
+
+```php
+use Arp\Container\Provider\StrictConfigServiceProvider;
+use Psr\Container\ContainerExceptionInterface;
+
+$container = new Container();
+
+try {
+    $container->configure(new StrictConfigServiceProvider([
+        'services' => ['mail.sender' => 'hello@example.com'],
+        'factorys' => [Mailer::class => MailerFactory::class],
+        'aliases' => ['mailer' => ''],
+    ]));
+    assert(false);
+} catch (ContainerExceptionInterface $e) {
+    assert(
+        'The configuration is not valid. Section 2 is unknown; use "services", "factories" or "aliases". '
+        . 'Entry 1 of "aliases" needs a non-blank string as its target' === $e->getPrevious()?->getMessage()
+    );
+}
+
+assert(!$container->has('mail.sender'));
+```
+
+The aliases are checked against the services only when every definition is well formed, so correcting a misspelled section
+can bring up more mistakes. A valid configuration gives the same services with both providers.
+
+| Provider | Use it |
+| --- | --- |
+| `StrictConfigServiceProvider` | For new code, and wherever a mistake should stop the application |
+| `ConfigServiceProvider` | For existing configuration that depends on what it accepts. It is still supported |
+
+The message gives positions and never an ID or a value, so it is safe to log. One failure is only found during
+registration: a circle that runs through an alias the container already has. That exception comes from the container. It
+names the IDs, and the services before the alias stay registered.
+
+## Check a configuration
+
+`ServiceDefinitionValidator` makes the same checks without registering or creating a service. It returns the mistakes as
+data. Use it in a test or a build step:
 
 ```php
 use Arp\Container\Provider\ServiceDefinitionValidator;
@@ -141,8 +181,8 @@ assert([] === $validator->validateAliases($config, $container->has(...)));
 ### Findings
 
 A finding gives a `code`, the `section`, the `position` in that section and a `message`. It never contains an ID, a
-target or a definition, because these can hold private text, so it is safe to log. Positions start at 1. Use one to look
-up the ID in your own configuration:
+target or a definition, because these can hold private text. Positions start at 1. Use one to look up the ID in your own
+configuration:
 
 ```php
 $violation = $validator->validateAliases($config)[0];
@@ -168,7 +208,7 @@ assert('mailer' === array_keys($config[$violation->section])[$violation->positio
 
 ### Stricter than the provider
 
-These factories are reported, although `ConfigServiceProvider` accepts them:
+Unknown sections and blank IDs are reported, although `ConfigServiceProvider` accepts them. So are these factories:
 
 - a blank class name or method
 - an extra or misspelled item, such as `[MailerFactory::class, 'metod' => 'create']`, which the provider ignores
