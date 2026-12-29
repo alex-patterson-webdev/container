@@ -5,6 +5,12 @@ nav_order: 11
 
 # Upgrading
 
+## From 1.0 to 1.1
+
+Nothing needs to change. To find mistakes in your configuration earlier, replace `ConfigServiceProvider` with
+[`StrictConfigServiceProvider`](configuration.md#refuse-a-configuration-with-mistakes). It refuses
+[some configuration](configuration.md#stricter-than-the-provider) that `ConfigServiceProvider` accepts.
+
 ## From 0.1 to 1.x
 
 Version `1.0` needs PHP 8.4 and `psr/container` 2. The
