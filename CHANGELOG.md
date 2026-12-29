@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## Unreleased
+
+### Added
+
+- Add `ServiceDefinitionValidator`, which finds all mistakes in the configuration of a `ConfigServiceProvider` without
+  registering or creating a service. Its findings contain no ID or value, so they are safe to log. The provider itself
+  does not change.
+
 ## [1.0.2] - 2026-12-14
 
 ### Added

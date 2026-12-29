@@ -43,6 +43,19 @@ These methods return the container. Each one replaces any earlier definition of 
 | --- | --- |
 | `configure(ServiceProviderInterface $serviceProvider): void` | Let a provider register its services |
 
+## Check a configuration
+
+`Arp\Container\Provider\ServiceDefinitionValidator` finds mistakes in the array for `ConfigServiceProvider`. See
+[Check a configuration](configuration.md#check-a-configuration).
+
+| Method | Purpose |
+| --- | --- |
+| `validateDefinitions(array $config): array` | Check each definition on its own |
+| `validateAliases(array $config, ?callable $isRegistered = null): array` | Check the aliases against all definitions |
+
+Both return a list of `Arp\Container\Provider\ServiceDefinitionViolation`, which has the properties `code`, `section`,
+`position` and `message`.
+
 ## Interfaces to implement
 
 | Interface | Method | Guide |
